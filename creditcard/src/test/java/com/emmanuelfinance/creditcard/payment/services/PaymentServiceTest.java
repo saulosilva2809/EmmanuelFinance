@@ -18,6 +18,7 @@ import com.emmanuelfinance.creditcard.payment.dto.PaymentTotalDTO;
 import com.emmanuelfinance.creditcard.payment.exceptions.PaymentDomainException;
 import com.emmanuelfinance.creditcard.payment.exceptions.PaymentErrorCode;
 import com.emmanuelfinance.creditcard.outbox.OutboxService;
+import com.emmanuelfinance.creditcard.payment.utils.PaymentUtils;
 import com.emmanuelfinance.shared.enums.BanksEnum;
 import com.emmanuelfinance.shared.modules.account.AccountClient;
 import com.emmanuelfinance.shared.modules.account.AccountOwnershipValidator;
@@ -34,7 +35,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -75,7 +75,6 @@ public class PaymentServiceTest {
     @Mock
     private OutboxService outboxService;
 
-    @InjectMocks
     private PaymentService paymentService;
 
     private final UUID userId = UUID.randomUUID();
@@ -85,6 +84,12 @@ public class PaymentServiceTest {
 
     @BeforeEach
     void setUp() {
+        // o utils é o de verdade, para o teste cobrir as regras do pagamento junto com o service
+        paymentService = new PaymentService(
+                creditCardRepository, creditCardSelector, invoiceRepository, processedEventService, outboxService,
+                new PaymentUtils(accountClient, accountOwnershipValidator, creditCardRepository, creditCardSelector,
+                        invoiceSelector, invoiceRepository, outboxService, securityUtils));
+
         card = CreditCardTestDataBuilder.createEntity(CreditCardTestDataBuilder.createCardDTO(), userId, false);
         card.setCreditLimit(new BigDecimal("10000.00"));
         card.setAvailableLimit(new BigDecimal("5000.00"));
@@ -509,7 +514,7 @@ public class PaymentServiceTest {
                 UUID.randomUUID(), card.getId(), invoice.getId(), new BigDecimal("300.00"));
         when(processedEventService.register(event.eventId())).thenReturn(true);
         when(invoiceRepository.findById(invoice.getId())).thenReturn(Optional.of(invoice));
-        when(creditCardSelector.getCreditCardByIdInternal(card.getId())).thenReturn(card);
+        when(creditCardSelector.getCreditCardByIdWithLock(card.getId())).thenReturn(card);
 
         paymentService.revertPayment(event);
 

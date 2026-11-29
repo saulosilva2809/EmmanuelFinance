@@ -38,6 +38,12 @@ public class CreditCardSelector {
         return creditCard;
     }
 
+    // trava o cartão até o fim da transação, para duas mudanças no limite não partirem do mesmo valor
+    public CreditCard getCreditCardByIdWithLock(UUID cardId) {
+        return creditCardRepository.findForUpdateById(cardId)
+                .orElseThrow(CreditCardNotFound::new);
+    }
+
     public CreditCard getCreditCardByIdIncludingDeleted(UUID cardId) {
         UUID userId = securityUtils.getCurrentUserId();
         CreditCard creditCard = creditCardRepository.findByIdAndUserId(cardId, userId)

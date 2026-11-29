@@ -7,7 +7,7 @@ import org.springframework.http.HttpStatus;
 public enum CreditCardErrorCode {
     INSUFFICIENT_LIMIT(
             HttpStatus.UNPROCESSABLE_ENTITY,
-            "Insufficient limit to restore the transaction."
+            "Insufficient limit on the credit card."
     ),
     BANK_OF_CARD_AND_ACCOUNT_DIFFERENT(
             HttpStatus.UNPROCESSABLE_ENTITY,

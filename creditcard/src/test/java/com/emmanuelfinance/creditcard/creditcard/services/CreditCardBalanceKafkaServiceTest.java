@@ -1,5 +1,8 @@
 package com.emmanuelfinance.creditcard.creditcard.services;
 
+import com.emmanuelfinance.creditcard.creditcard.utils.CreditCardBalanceKafkaUtils;
+import com.emmanuelfinance.creditcard.creditcard.exceptions.CreditCardDomainException;
+import com.emmanuelfinance.creditcard.creditcard.exceptions.CreditCardErrorCode;
 import org.junit.jupiter.api.BeforeEach;
 import com.emmanuelfinance.shared.kafka.ProcessedEventService;
 import com.emmanuelfinance.creditcard.creditcard.CreditCard;
@@ -17,7 +20,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -52,8 +54,15 @@ public class CreditCardBalanceKafkaServiceTest {
     @Mock
     private OutboxService outboxService;
 
-    @InjectMocks
     private CreditCardBalanceKafkaService creditCardBalanceKafkaService;
+
+    // o utils é o de verdade, para o teste cobrir a conta do limite junto com o service
+    @BeforeEach
+    void createService() {
+        creditCardBalanceKafkaService = new CreditCardBalanceKafkaService(
+                creditCardSelector, invoiceService, creditCardRepository, outboxService,
+                new CreditCardBalanceKafkaUtils(processedEventService));
+    }
 
     private final UUID userId = UUID.randomUUID();
 
@@ -82,7 +91,7 @@ public class CreditCardBalanceKafkaServiceTest {
             TransactionCreatedEvent event = InvoiceTestDataBuilder.transactionCreatedEvent(
                     userId, card.getId(), new BigDecimal("300.00"), 1, LocalDateTime.now()
             );
-            when(creditCardSelector.getCreditCardByIdInternal(card.getId())).thenReturn(card);
+            when(creditCardSelector.getCreditCardByIdWithLock(card.getId())).thenReturn(card);
 
             creditCardBalanceKafkaService.processTransactionCreate(event);
 
@@ -100,7 +109,7 @@ public class CreditCardBalanceKafkaServiceTest {
             TransactionCreatedEvent event = InvoiceTestDataBuilder.transactionCreatedEvent(
                     userId, cardId, BigDecimal.TEN, 1, LocalDateTime.now()
             );
-            when(creditCardSelector.getCreditCardByIdInternal(cardId)).thenThrow(new CreditCardNotFound());
+            when(creditCardSelector.getCreditCardByIdWithLock(cardId)).thenThrow(new CreditCardNotFound());
 
             assertThrows(CreditCardNotFound.class, () -> creditCardBalanceKafkaService.processTransactionCreate(event));
 
@@ -117,7 +126,7 @@ public class CreditCardBalanceKafkaServiceTest {
         void shouldGiveAmountBackAndDeleteInvoices() {
             CreditCard card = card("700.00");
             TransactionDeletedAndRestoreEvent event = deletedOrRestoreEvent(card.getId(), "300.00");
-            when(creditCardSelector.getCreditCardByIdInternal(card.getId())).thenReturn(card);
+            when(creditCardSelector.getCreditCardByIdWithLock(card.getId())).thenReturn(card);
 
             creditCardBalanceKafkaService.processTransactionDeletion(event);
 
@@ -138,7 +147,7 @@ public class CreditCardBalanceKafkaServiceTest {
         void shouldSubtractAmountAndRestoreInvoices() {
             CreditCard card = card("1000.00");
             TransactionDeletedAndRestoreEvent event = deletedOrRestoreEvent(card.getId(), "300.00");
-            when(creditCardSelector.getCreditCardByIdInternal(card.getId())).thenReturn(card);
+            when(creditCardSelector.getCreditCardByIdWithLock(card.getId())).thenReturn(card);
 
             creditCardBalanceKafkaService.processTransactionRestore(event);
 
@@ -154,11 +163,60 @@ public class CreditCardBalanceKafkaServiceTest {
         void shouldPropagateWhenCardDoesNotExist() {
             UUID cardId = UUID.randomUUID();
             TransactionDeletedAndRestoreEvent event = deletedOrRestoreEvent(cardId, "10.00");
-            when(creditCardSelector.getCreditCardByIdInternal(cardId)).thenThrow(new CreditCardNotFound());
+            when(creditCardSelector.getCreditCardByIdWithLock(cardId)).thenThrow(new CreditCardNotFound());
 
             assertThrows(CreditCardNotFound.class, () -> creditCardBalanceKafkaService.processTransactionRestore(event));
 
             verifyNoInteractions(creditCardRepository, invoiceService);
+        }
+    }
+
+    @Nested
+    @DisplayName("Cenários de limite insuficiente")
+    class NotEnoughLimit {
+
+        private void assertRefused(org.junit.jupiter.api.function.Executable executable) {
+            CreditCardDomainException exception = assertThrows(CreditCardDomainException.class, executable);
+            assertEquals(CreditCardErrorCode.INSUFFICIENT_LIMIT, exception.getErrorCode());
+        }
+
+        @Test
+        @DisplayName("Deve recusar a compra maior que o limite sem salvar nem criar fatura")
+        void shouldRefuseAPurchaseAboveTheLimit() {
+            CreditCard card = card("100.00");
+            TransactionCreatedEvent event = InvoiceTestDataBuilder.transactionCreatedEvent(
+                    userId, card.getId(), new BigDecimal("100.01"), 1, LocalDateTime.now());
+            when(creditCardSelector.getCreditCardByIdWithLock(card.getId())).thenReturn(card);
+
+            assertRefused(() -> creditCardBalanceKafkaService.processTransactionCreate(event));
+
+            assertEquals(new BigDecimal("100.00"), card.getAvailableLimit());
+            verifyNoInteractions(creditCardRepository, outboxService, invoiceService);
+        }
+
+        @Test
+        @DisplayName("Deve aceitar a compra que usa todo o limite")
+        void shouldAcceptAPurchaseEqualToTheLimit() {
+            CreditCard card = card("100.00");
+            TransactionCreatedEvent event = InvoiceTestDataBuilder.transactionCreatedEvent(
+                    userId, card.getId(), new BigDecimal("100.00"), 1, LocalDateTime.now());
+            when(creditCardSelector.getCreditCardByIdWithLock(card.getId())).thenReturn(card);
+
+            creditCardBalanceKafkaService.processTransactionCreate(event);
+
+            assertEquals(new BigDecimal("0.00"), card.getAvailableLimit());
+        }
+
+        @Test
+        @DisplayName("Deve recusar a restauração de uma compra que não cabe no limite")
+        void shouldRefuseARestoreAboveTheLimit() {
+            CreditCard card = card("100.00");
+            TransactionDeletedAndRestoreEvent event = deletedOrRestoreEvent(card.getId(), "300.00");
+            when(creditCardSelector.getCreditCardByIdWithLock(card.getId())).thenReturn(card);
+
+            assertRefused(() -> creditCardBalanceKafkaService.processTransactionRestore(event));
+
+            verifyNoInteractions(creditCardRepository, outboxService, invoiceService);
         }
     }
 

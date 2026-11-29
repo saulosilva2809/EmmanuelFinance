@@ -19,10 +19,12 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import com.emmanuelfinance.account.outbox.OutboxService;
+import com.emmanuelfinance.account.exceptions.AccountDomainException;
+import com.emmanuelfinance.account.exceptions.AccountErrorCode;
+import com.emmanuelfinance.account.utils.AccountBalanceUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -36,7 +38,6 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 public class AccountBalanceServiceTest {
 
-    @InjectMocks
     private AccountBalanceService accountBalanceService;
 
     @Mock
@@ -61,6 +62,10 @@ public class AccountBalanceServiceTest {
 
     @BeforeEach
     void setUp() {
+        // o utils é o de verdade, para o teste cobrir a conta do saldo junto com o service
+        accountBalanceService = new AccountBalanceService(new AccountBalanceUtils(
+                accountSelector, accountRepository, outboxService, processedEventService));
+
         userId = UUID.randomUUID();
 
         account = AccountTestDataBuilder.accountEntity(AccountTestDataBuilder.createAccountDTO(), userId, false);
@@ -131,7 +136,7 @@ public class AccountBalanceServiceTest {
         @Test
         @DisplayName("Deve adicionar no saldo da conta")
         void shouldAddToAccountBalance() {
-            when(accountSelector.getAccountByIdInternal(account.getId()))
+            when(accountSelector.getAccountByIdWithLock(account.getId()))
                     .thenReturn(account);
 
             TransactionCreatedEvent event = createdEvent(
@@ -151,7 +156,7 @@ public class AccountBalanceServiceTest {
         @Test
         @DisplayName("Deve retirar no saldo da conta")
         void shouldSubtractFromAccountBalance() {
-            when(accountSelector.getAccountByIdInternal(account.getId()))
+            when(accountSelector.getAccountByIdWithLock(account.getId()))
                     .thenReturn(account);
 
             TransactionCreatedEvent event = createdEvent(
@@ -184,10 +189,10 @@ public class AccountBalanceServiceTest {
                     false
             );
 
-            when(accountSelector.getAccountByIdInternal(account.getId())).
+            when(accountSelector.getAccountByIdWithLock(account.getId())).
                     thenReturn(account);
 
-            when(accountSelector.getAccountByIdInternal(newAccount.getId())).
+            when(accountSelector.getAccountByIdWithLock(newAccount.getId())).
                     thenReturn(newAccount);
 
             TransactionUpdatedEvent event = updatedEvent(
@@ -228,10 +233,10 @@ public class AccountBalanceServiceTest {
                     false
             );
 
-            when(accountSelector.getAccountByIdInternal(account.getId())).
+            when(accountSelector.getAccountByIdWithLock(account.getId())).
                     thenReturn(account);
 
-            when(accountSelector.getAccountByIdInternal(newAccount.getId())).
+            when(accountSelector.getAccountByIdWithLock(newAccount.getId())).
                     thenReturn(newAccount);
 
             TransactionUpdatedEvent event = updatedEvent(
@@ -266,7 +271,7 @@ public class AccountBalanceServiceTest {
             // simulando uma transação
             account.setCurrentBalance(account.getCurrentBalance().add(new BigDecimal(1000)));
 
-            when(accountSelector.getAccountByIdInternal(account.getId()))
+            when(accountSelector.getAccountByIdWithLock(account.getId()))
                     .thenReturn(account);
 
             TransactionUpdatedEvent event = updatedEvent(
@@ -296,7 +301,7 @@ public class AccountBalanceServiceTest {
             // simulando uma transação
             account.setCurrentBalance(account.getCurrentBalance().subtract(new BigDecimal(1000)));
 
-            when(accountSelector.getAccountByIdInternal(account.getId()))
+            when(accountSelector.getAccountByIdWithLock(account.getId()))
                     .thenReturn(account);
 
             TransactionUpdatedEvent event = updatedEvent(
@@ -326,7 +331,7 @@ public class AccountBalanceServiceTest {
             // simulando uma transação
             account.setCurrentBalance(account.getCurrentBalance().add(new BigDecimal(1000)));
 
-            when(accountSelector.getAccountByIdInternal(account.getId()))
+            when(accountSelector.getAccountByIdWithLock(account.getId()))
                     .thenReturn(account);
 
             TransactionUpdatedEvent event = updatedEvent(
@@ -356,7 +361,7 @@ public class AccountBalanceServiceTest {
             // simulando uma transação
             account.setCurrentBalance(account.getCurrentBalance().subtract(new BigDecimal(1000)));
 
-            when(accountSelector.getAccountByIdInternal(account.getId()))
+            when(accountSelector.getAccountByIdWithLock(account.getId()))
                     .thenReturn(account);
 
             TransactionUpdatedEvent event = updatedEvent(
@@ -391,10 +396,10 @@ public class AccountBalanceServiceTest {
                     false
             );
 
-            when(accountSelector.getAccountByIdInternal(account.getId())).
+            when(accountSelector.getAccountByIdWithLock(account.getId())).
                     thenReturn(account);
 
-            when(accountSelector.getAccountByIdInternal(newAccount.getId())).
+            when(accountSelector.getAccountByIdWithLock(newAccount.getId())).
                     thenReturn(newAccount);
 
             TransactionUpdatedEvent event = updatedEvent(
@@ -436,7 +441,7 @@ public class AccountBalanceServiceTest {
             // simulando transação de 1000
             account.setCurrentBalance(account.getCurrentBalance().add(new BigDecimal(1000)));
 
-            when(accountSelector.getAccountByIdInternal(account.getId()))
+            when(accountSelector.getAccountByIdWithLock(account.getId()))
                     .thenReturn(account);
 
             TransactionDeletedAndRestoreEvent event = deletedAndRestoreEvent(
@@ -459,7 +464,7 @@ public class AccountBalanceServiceTest {
             // simulando transação de 1000
             account.setCurrentBalance(account.getCurrentBalance().subtract(new BigDecimal(1000)));
 
-            when(accountSelector.getAccountByIdInternal(account.getId()))
+            when(accountSelector.getAccountByIdWithLock(account.getId()))
                     .thenReturn(account);
 
             TransactionDeletedAndRestoreEvent event = deletedAndRestoreEvent(
@@ -484,7 +489,7 @@ public class AccountBalanceServiceTest {
         @Test
         @DisplayName("Deve aumentar o saldo da conta quando restaurar uma transação do tipo receita")
         void shouldIncreaseAccountBalanceWhenRestoringAnIncomeTransaction() {
-            when(accountSelector.getAccountByIdInternal(account.getId()))
+            when(accountSelector.getAccountByIdWithLock(account.getId()))
                     .thenReturn(account);
 
             TransactionDeletedAndRestoreEvent event = deletedAndRestoreEvent(
@@ -504,7 +509,7 @@ public class AccountBalanceServiceTest {
         @Test
         @DisplayName("Deve diminuir o saldo da conta quando restaurar uma transação do tipo despesa")
         void shouldIncreaseAccountBalanceWhenRestoringAnExpenseTransaction() {
-            when(accountSelector.getAccountByIdInternal(account.getId()))
+            when(accountSelector.getAccountByIdWithLock(account.getId()))
                     .thenReturn(account);
 
             TransactionDeletedAndRestoreEvent event = deletedAndRestoreEvent(
@@ -535,9 +540,9 @@ public class AccountBalanceServiceTest {
                     false
             );
 
-            when(accountSelector.getAccountByIdInternal(account.getId()))
+            when(accountSelector.getAccountByIdWithLock(account.getId()))
                     .thenReturn(account);
-            when(accountSelector.getAccountByIdInternal(destination.getId()))
+            when(accountSelector.getAccountByIdWithLock(destination.getId()))
                     .thenReturn(destination);
 
             accountBalanceService.updateBalanceFromTransfer(
@@ -570,8 +575,8 @@ public class AccountBalanceServiceTest {
     void shouldMoveTheDifferenceWhenTheTransferIsUpdated() {
         Account destination = AccountTestDataBuilder.accountEntity(
                 AccountTestDataBuilder.createAccountDTO(), userId, false);
-        when(accountSelector.getAccountByIdInternal(account.getId())).thenReturn(account);
-        when(accountSelector.getAccountByIdInternal(destination.getId())).thenReturn(destination);
+        when(accountSelector.getAccountByIdWithLock(account.getId())).thenReturn(account);
+        when(accountSelector.getAccountByIdWithLock(destination.getId())).thenReturn(destination);
 
         accountBalanceService.updateBalanceFromUpdatedTransfer(new TransferUpdatedEventDTO(
                 UUID.randomUUID(), account.getId(), destination.getId(), new BigDecimal(1000),
@@ -588,8 +593,8 @@ public class AccountBalanceServiceTest {
     void shouldRevertAndReapplyTheTransfer() {
         Account destination = AccountTestDataBuilder.accountEntity(
                 AccountTestDataBuilder.createAccountDTO(), userId, false);
-        when(accountSelector.getAccountByIdInternal(account.getId())).thenReturn(account);
-        when(accountSelector.getAccountByIdInternal(destination.getId())).thenReturn(destination);
+        when(accountSelector.getAccountByIdWithLock(account.getId())).thenReturn(account);
+        when(accountSelector.getAccountByIdWithLock(destination.getId())).thenReturn(destination);
         TransferDeletedAndRestoreEventDTO event = new TransferDeletedAndRestoreEventDTO(
                 UUID.randomUUID(), account.getId(), destination.getId(), new BigDecimal(1000), UUID.randomUUID());
 
@@ -602,5 +607,121 @@ public class AccountBalanceServiceTest {
 
         assertEquals(new BigDecimal(5000), account.getCurrentBalance());
         assertEquals(new BigDecimal(5000), destination.getCurrentBalance());
+    }
+
+    @Nested
+    @DisplayName("Cenários de saldo insuficiente")
+    class NotEnoughBalance {
+
+        @BeforeEach
+        void stubAccount() {
+            lenient().when(accountSelector.getAccountByIdWithLock(account.getId())).thenReturn(account);
+        }
+
+        private Account otherAccount() {
+            Account other = AccountTestDataBuilder.accountEntity(
+                    AccountTestDataBuilder.createAccountDTO(), userId, false);
+            when(accountSelector.getAccountByIdWithLock(other.getId())).thenReturn(other);
+            return other;
+        }
+
+        private void assertRefused(org.junit.jupiter.api.function.Executable executable) {
+            AccountDomainException exception = assertThrows(AccountDomainException.class, executable);
+            assertEquals(AccountErrorCode.NOT_ENOUGH_BALANCE, exception.getErrorCode());
+        }
+
+        @Test
+        @DisplayName("Deve recusar a despesa maior que o saldo sem salvar nada")
+        void shouldRefuseAnExpenseAboveTheBalance() {
+            assertRefused(() -> accountBalanceService.updateBalanceFromTransaction(
+                    createdEvent(account.getId(), new BigDecimal(5001), TypeTransactionEnum.EXPENSE)));
+
+            verifyNoInteractions(accountRepository, outboxService);
+        }
+
+        @Test
+        @DisplayName("Deve aceitar a despesa que zera a conta")
+        void shouldAcceptAnExpenseEqualToTheBalance() {
+            accountBalanceService.updateBalanceFromTransaction(
+                    createdEvent(account.getId(), new BigDecimal(5000), TypeTransactionEnum.EXPENSE));
+
+            assertEquals(BigDecimal.ZERO, account.getCurrentBalance());
+        }
+
+        @Test
+        @DisplayName("Deve aceitar a receita maior que o saldo")
+        void shouldAcceptAnIncomeAboveTheBalance() {
+            accountBalanceService.updateBalanceFromTransaction(
+                    createdEvent(account.getId(), new BigDecimal(9000), TypeTransactionEnum.INCOME));
+
+            assertEquals(new BigDecimal(14000), account.getCurrentBalance());
+        }
+
+        @Test
+        @DisplayName("Deve aceitar receita em uma conta que continua negativa")
+        void shouldAcceptMoneyIntoANegativeAccount() {
+            account.setCurrentBalance(new BigDecimal(-100));
+
+            accountBalanceService.updateBalanceFromTransaction(
+                    createdEvent(account.getId(), new BigDecimal(40), TypeTransactionEnum.INCOME));
+
+            assertEquals(new BigDecimal(-60), account.getCurrentBalance());
+        }
+
+        @Test
+        @DisplayName("Deve recusar a exclusão de uma receita que já foi gasta")
+        void shouldRefuseTheDeletionOfASpentIncome() {
+            assertRefused(() -> accountBalanceService.updateBalanceFromDeletedTransaction(
+                    deletedAndRestoreEvent(account.getId(), new BigDecimal(6000), TypeTransactionEnum.INCOME)));
+        }
+
+        @Test
+        @DisplayName("Deve recusar a restauração de uma despesa sem saldo")
+        void shouldRefuseTheRestoreOfAnExpense() {
+            assertRefused(() -> accountBalanceService.updateBalanceFromRestoreTransaction(
+                    deletedAndRestoreEvent(account.getId(), new BigDecimal(6000), TypeTransactionEnum.EXPENSE)));
+        }
+
+        @Test
+        @DisplayName("Deve recusar a alteração que aumenta a despesa além do saldo")
+        void shouldRefuseAnUpdateAboveTheBalance() {
+            assertRefused(() -> accountBalanceService.updateBalanceFromUpdatedTransaction(updatedEvent(
+                    account.getId(), account.getId(), new BigDecimal(1000), new BigDecimal(7000),
+                    TypeTransactionEnum.EXPENSE, TypeTransactionEnum.EXPENSE)));
+        }
+
+        @Test
+        @DisplayName("Deve olhar só o resultado, mesmo que o saldo fique negativo no meio da alteração")
+        void shouldLookOnlyAtTheFinalBalance() {
+            account.setCurrentBalance(new BigDecimal(100));
+
+            accountBalanceService.updateBalanceFromUpdatedTransaction(updatedEvent(
+                    account.getId(), account.getId(), new BigDecimal(1000), new BigDecimal(1500),
+                    TypeTransactionEnum.INCOME, TypeTransactionEnum.INCOME));
+
+            assertEquals(new BigDecimal(600), account.getCurrentBalance());
+        }
+
+        @Test
+        @DisplayName("Deve recusar a transferência sem saldo na origem")
+        void shouldRefuseATransferAboveTheBalance() {
+            Account destination = otherAccount();
+
+            assertRefused(() -> accountBalanceService.updateBalanceFromTransfer(new TransferCreatedEventDTO(
+                    UUID.randomUUID(), account.getId(), destination.getId(), new BigDecimal(5001), UUID.randomUUID())));
+
+            verifyNoInteractions(accountRepository, outboxService);
+        }
+
+        @Test
+        @DisplayName("Deve recusar a exclusão de transferência quando o destino já gastou o valor")
+        void shouldRefuseTheDeletionOfASpentTransfer() {
+            Account destination = otherAccount();
+            destination.setCurrentBalance(new BigDecimal(10));
+
+            assertRefused(() -> accountBalanceService.updateBalanceFromDeletedTransfer(
+                    new TransferDeletedAndRestoreEventDTO(UUID.randomUUID(), account.getId(), destination.getId(),
+                            new BigDecimal(1000), UUID.randomUUID())));
+        }
     }
 }

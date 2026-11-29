@@ -1,11 +1,8 @@
 package com.emmanuelfinance.account.services;
 
 import com.emmanuelfinance.account.Account;
-import com.emmanuelfinance.account.AccountRepository;
-import com.emmanuelfinance.account.AccountSelector;
-import com.emmanuelfinance.account.outbox.OutboxService;
-import com.emmanuelfinance.shared.enums.TypeTransactionEnum;
-import com.emmanuelfinance.shared.kafka.ProcessedEventService;
+import com.emmanuelfinance.account.utils.AccountBalanceUtils;
+import com.emmanuelfinance.account.dto.LockedAccountsDto;
 import com.emmanuelfinance.shared.modules.transaction.transaction.enums.StatusTransactionEnum;
 import com.emmanuelfinance.shared.modules.transaction.transaction.kafka.dto.TransactionCreatedEvent;
 import com.emmanuelfinance.shared.modules.transaction.transaction.kafka.dto.TransactionDeletedAndRestoreEvent;
@@ -14,230 +11,239 @@ import com.emmanuelfinance.shared.modules.transaction.transfer.kafka.dto.Transfe
 import com.emmanuelfinance.shared.modules.transaction.transfer.kafka.dto.TransferDeletedAndRestoreEventDTO;
 import com.emmanuelfinance.shared.modules.transaction.transfer.kafka.dto.TransferUpdatedEventDTO;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
-import java.util.UUID;
-import java.util.stream.Stream;
-
+/**
+ * Atualiza o saldo das contas a partir dos avisos de transações e transferências.
+ *
+ * <p>Regras gerais:
+ * <ul>
+ *     <li>Cada aviso muda o saldo uma única vez, mesmo que chegue repetido</li>
+ *     <li>Criar e restaurar aplicam o valor, excluir desfaz, e alterar desfaz o antigo e aplica o novo</li>
+ *     <li>Cada conta alterada é salva e registrada no Outbox na mesma transação</li>
+ *     <li>As contas ficam travadas enquanto mudam, então duas movimentações não usam o mesmo saldo</li>
+ *     <li>A mudança que deixaria uma conta sem saldo é recusada e nada é gravado</li>
+ * </ul>
+ */
 @Service
 @RequiredArgsConstructor
-@Slf4j
 public class AccountBalanceService {
 
-    private final AccountRepository accountRepository;
-    private final AccountSelector accountSelector;
-    private final OutboxService outboxService;
-    private final ProcessedEventService processedEventService;
+    private final AccountBalanceUtils utils;
 
-    // atualiza saldo na criação de uma transação
+    /**
+     * Aplica no saldo uma transação criada.
+     *
+     * <p>Regras:
+     * <ul>
+     *     <li>Receita soma no saldo e despesa subtrai</li>
+     * </ul>
+     *
+     * @param event aviso da transação criada
+     */
     @Transactional
     public void updateBalanceFromTransaction(TransactionCreatedEvent event) {
-        if (alreadyProcessed(event.eventId())) {
+        if (utils.alreadyProcessed(event.eventId())) {
             return;
         }
 
-        Account account = accountSelector.getAccountByIdInternal(event.accountId());
+        LockedAccountsDto locked = utils.lock(event.accountId());
+        Account account = locked.get(event.accountId());
 
-        // aplica o valor (conta, valor, tipo, se é uma reversão)
-        // quando é uma reversão, ele remove um valor e adiciona outro
-        applyBalance(account, event.amount(), event.type(), false);
-
-        // save no postgres e mongo
-        saveAndRecordChange(account);
+        utils.apply(account, event.amount(), event.type());
+        utils.checkBalances(locked);
+        utils.saveAndRecordChange(account);
     }
 
-    // atualiza o saldo na atualização de uma transação já existente
+    /**
+     * Corrige o saldo depois da alteração de uma transação.
+     *
+     * <p>Regras:
+     * <ul>
+     *     <li>O efeito antigo só é desfeito se a transação estava paga, porque a pendente nunca mexeu no saldo</li>
+     *     <li>O valor novo só é aplicado se a transação ficou paga</li>
+     *     <li>A conta pode ter mudado, então o antigo sai da conta antiga e o novo entra na conta nova</li>
+     * </ul>
+     *
+     * @param event aviso com os dados de antes e de depois da transação
+     */
     @Transactional
     public void updateBalanceFromUpdatedTransaction(TransactionUpdatedEvent event) {
-        if (alreadyProcessed(event.eventId())) {
+        if (utils.alreadyProcessed(event.eventId())) {
             return;
         }
 
+        LockedAccountsDto locked = utils.lock(event.oldAccountId(), event.newAccountId());
+        Account oldAccount = locked.get(event.oldAccountId());
+        Account newAccount = locked.get(event.newAccountId());
 
-        // pega a conta antiga da transação (caso tenha mudado)
-        Account oldAccount = accountSelector.getAccountByIdInternal(event.oldAccountId());
-
-        // se o status da transação antiga está como PAGO
         if (StatusTransactionEnum.PAID.equals(event.oldStatus())) {
-            // se ela não está paga (PENDING) não precisa reverter (pois transações PENDING não descontam
-            // o saldo da conta, só desconta após ela passar para PAID)
-
-            // aplica o valor na conta, revertendo o antigo
-            applyBalance(oldAccount, event.oldAmount(), event.oldType(), true);
-
-            // salva no postgres e mongo
-            saveAndRecordChange(oldAccount);
+            utils.revert(oldAccount, event.oldAmount(), event.oldType());
+            utils.saveAndRecordChange(oldAccount);
         }
 
-        // verifica se o id que veio em oldAccountId é o mesmo de newAccountId
-        // se sim, pega a conta antiga
-        // se não
-        // busca a conta nova
-        Account newAccount = event.oldAccountId().equals(event.newAccountId())
-                ? oldAccount
-                : accountSelector.getAccountByIdInternal(event.newAccountId());
-
-        // se o status da transação é PAGO
         if (StatusTransactionEnum.PAID.equals(event.newStatus())) {
-
-            // aplica o valor na nova conta
-            applyBalance(newAccount, event.newAmount(), event.newType(), false);
-            saveAndRecordChange(newAccount);
+            utils.apply(newAccount, event.newAmount(), event.newType());
+            utils.saveAndRecordChange(newAccount);
         }
+
+        utils.checkBalances(locked);
     }
 
-    // atualiza o saldo da conta após deletar uma transação
+    /**
+     * Desfaz no saldo uma transação excluída.
+     *
+     * <p>Regras:
+     * <ul>
+     *     <li>A receita excluída sai do saldo e a despesa excluída volta para ele</li>
+     * </ul>
+     *
+     * @param event aviso da transação excluída
+     */
     @Transactional
     public void updateBalanceFromDeletedTransaction(TransactionDeletedAndRestoreEvent event) {
-        if (alreadyProcessed(event.eventId())) {
+        if (utils.alreadyProcessed(event.eventId())) {
             return;
         }
 
-        // pega a conta com o id informado
-        Account account = accountSelector.getAccountByIdInternal(event.accountId());
+        LockedAccountsDto locked = utils.lock(event.accountId());
+        Account account = locked.get(event.accountId());
 
-        // reverte o valor da transação
-        applyBalance(account, event.amount(), event.type(), true);
-        saveAndRecordChange(account);
+        utils.revert(account, event.amount(), event.type());
+        utils.checkBalances(locked);
+        utils.saveAndRecordChange(account);
     }
 
-    // atualiza o saldo da conta após restaurar uma transação
+    /**
+     * Aplica de novo no saldo uma transação restaurada.
+     *
+     * <p>Regras:
+     * <ul>
+     *     <li>A transação restaurada volta a ter o mesmo efeito de quando foi criada</li>
+     * </ul>
+     *
+     * @param event aviso da transação restaurada
+     */
     @Transactional
     public void updateBalanceFromRestoreTransaction(TransactionDeletedAndRestoreEvent event) {
-        if (alreadyProcessed(event.eventId())) {
+        if (utils.alreadyProcessed(event.eventId())) {
             return;
         }
 
-        // pega a conta com o id informado
-        Account account = accountSelector.getAccountByIdInternal(event.accountId());
+        LockedAccountsDto locked = utils.lock(event.accountId());
+        Account account = locked.get(event.accountId());
 
-        // aplica o valor da transação
-        applyBalance(account, event.amount(), event.type(), false);
-        saveAndRecordChange(account);
+        utils.apply(account, event.amount(), event.type());
+        utils.checkBalances(locked);
+        utils.saveAndRecordChange(account);
     }
 
+    /**
+     * Aplica nos saldos uma transferência criada.
+     *
+     * <p>Regras:
+     * <ul>
+     *     <li>O valor sai da conta de origem e entra na conta de destino</li>
+     * </ul>
+     *
+     * @param event aviso da transferência criada
+     */
     @Transactional
     public void updateBalanceFromTransfer(TransferCreatedEventDTO event) {
-        if (alreadyProcessed(event.eventId())) {
+        if (utils.alreadyProcessed(event.eventId())) {
             return;
         }
 
-        Account sourceAccount = accountSelector.getAccountByIdInternal(event.sourceAccountId());
-        Account destinationAccount = accountSelector.getAccountByIdInternal(event.destinationAccountId());
+        LockedAccountsDto locked = utils.lock(event.sourceAccountId(), event.destinationAccountId());
+        Account sourceAccount = locked.get(event.sourceAccountId());
+        Account destinationAccount = locked.get(event.destinationAccountId());
 
-        // sai da conta de origem e entra na conta de destino
-        moveBetween(sourceAccount, destinationAccount, event.amount());
-        saveAll(sourceAccount, destinationAccount);
+        utils.moveBetween(sourceAccount, destinationAccount, event.amount());
+        utils.checkBalances(locked);
+        utils.saveAll(sourceAccount, destinationAccount);
     }
 
-    // desfaz a transferência antiga e aplica a nova, que pode ter outras contas e outro valor
+    /**
+     * Corrige os saldos depois da alteração de uma transferência.
+     *
+     * <p>Regras:
+     * <ul>
+     *     <li>A transferência antiga é desfeita levando o valor do destino antigo de volta para a origem antiga</li>
+     *     <li>Depois a nova é aplicada, e ela pode ter outras contas e outro valor</li>
+     * </ul>
+     *
+     * @param event aviso com os dados de antes e de depois da transferência
+     */
     @Transactional
     public void updateBalanceFromUpdatedTransfer(TransferUpdatedEventDTO event) {
-        if (alreadyProcessed(event.eventId())) {
+        if (utils.alreadyProcessed(event.eventId())) {
             return;
         }
 
-        Account oldSource = accountSelector.getAccountByIdInternal(event.oldSourceAccountId());
-        Account oldDestination = accountSelector.getAccountByIdInternal(event.oldDestinationAccountId());
-        Account newSource = accountSelector.getAccountByIdInternal(event.newSourceAccountId());
-        Account newDestination = accountSelector.getAccountByIdInternal(event.newDestinationAccountId());
+        LockedAccountsDto locked = utils.lock(
+                event.oldSourceAccountId(), event.oldDestinationAccountId(),
+                event.newSourceAccountId(), event.newDestinationAccountId());
 
-        moveBetween(oldDestination, oldSource, event.oldAmount());
-        moveBetween(newSource, newDestination, event.newAmount());
-        saveAll(oldSource, oldDestination, newSource, newDestination);
+        Account oldSource = locked.get(event.oldSourceAccountId());
+        Account oldDestination = locked.get(event.oldDestinationAccountId());
+
+        Account newSource = locked.get(event.newSourceAccountId());
+        Account newDestination = locked.get(event.newDestinationAccountId());
+
+        utils.moveBetween(oldDestination, oldSource, event.oldAmount());
+        utils.moveBetween(newSource, newDestination, event.newAmount());
+        utils.checkBalances(locked);
+        utils.saveAll(oldSource, oldDestination, newSource, newDestination);
     }
 
-    // excluir a transferência devolve o dinheiro para a conta de origem
+    /**
+     * Desfaz nos saldos uma transferência excluída.
+     *
+     * <p>Regras:
+     * <ul>
+     *     <li>O valor sai da conta de destino e volta para a conta de origem</li>
+     * </ul>
+     *
+     * @param event aviso da transferência excluída
+     */
     @Transactional
     public void updateBalanceFromDeletedTransfer(TransferDeletedAndRestoreEventDTO event) {
-        if (alreadyProcessed(event.eventId())) {
+        if (utils.alreadyProcessed(event.eventId())) {
             return;
         }
 
-        Account sourceAccount = accountSelector.getAccountByIdInternal(event.sourceAccountId());
-        Account destinationAccount = accountSelector.getAccountByIdInternal(event.destinationAccountId());
+        LockedAccountsDto locked = utils.lock(event.sourceAccountId(), event.destinationAccountId());
+        Account sourceAccount = locked.get(event.sourceAccountId());
+        Account destinationAccount = locked.get(event.destinationAccountId());
 
-        moveBetween(destinationAccount, sourceAccount, event.amount());
-        saveAll(sourceAccount, destinationAccount);
+        utils.moveBetween(destinationAccount, sourceAccount, event.amount());
+        utils.checkBalances(locked);
+        utils.saveAll(sourceAccount, destinationAccount);
     }
 
+    /**
+     * Aplica de novo nos saldos uma transferência restaurada.
+     *
+     * <p>Regras:
+     * <ul>
+     *     <li>O valor sai outra vez da conta de origem e entra na conta de destino</li>
+     * </ul>
+     *
+     * @param event aviso da transferência restaurada
+     */
     @Transactional
     public void updateBalanceFromRestoreTransfer(TransferDeletedAndRestoreEventDTO event) {
-        if (alreadyProcessed(event.eventId())) {
+        if (utils.alreadyProcessed(event.eventId())) {
             return;
         }
 
-        Account sourceAccount = accountSelector.getAccountByIdInternal(event.sourceAccountId());
-        Account destinationAccount = accountSelector.getAccountByIdInternal(event.destinationAccountId());
+        LockedAccountsDto locked = utils.lock(event.sourceAccountId(), event.destinationAccountId());
+        Account sourceAccount = locked.get(event.sourceAccountId());
+        Account destinationAccount = locked.get(event.destinationAccountId());
 
-        moveBetween(sourceAccount, destinationAccount, event.amount());
-        saveAll(sourceAccount, destinationAccount);
-    }
-
-    // o kafka pode entregar o mesmo aviso mais de uma vez, e o saldo só pode mudar na primeira
-    private boolean alreadyProcessed(UUID eventId) {
-        if (processedEventService.register(eventId)) {
-            return false;
-        }
-
-        log.warn("Aviso {} já processado, ignorado.", eventId);
-        return true;
-    }
-
-    private void moveBetween(Account from, Account to, BigDecimal amount) {
-        applyBalance(from, amount, TypeTransactionEnum.EXPENSE, false);
-        applyBalance(to, amount, TypeTransactionEnum.INCOME, false);
-    }
-
-    // a mesma conta pode aparecer duas vezes numa alteração, e deve ser salva uma vez só
-    private void saveAll(Account... accounts) {
-        Stream.of(accounts).distinct().forEach(this::saveAndRecordChange);
-    }
-
-    // salva no Postgres e registra no Outbox, para o Mongo refletir o novo saldo
-    private void saveAndRecordChange(Account account) {
-        accountRepository.saveAndFlush(account);
-        outboxService.accountBalanceChanged(account);
-    }
-
-    private void applyBalance(Account account, BigDecimal amount, TypeTransactionEnum type, boolean isReversal) {
-        // se a conta ou o tipo está nulo encerra
-        if (amount == null || type == null) {
-            return;
-        }
-
-        // variável para detectar se é uma receita
-        boolean isIncome = type == TypeTransactionEnum.INCOME;
-
-        // variável que define se deve somar ou subtrair
-        // condição ? se_verdadeiro : se_falso
-        // pega o valor de isReversal
-        // se isReversal (é reversão) for verdadeiro:
-            // pega o valor de inIncome e inverte
-        // se isReversal for falso:
-            // pega o valor de isIncome
-        boolean shouldAdd = isReversal ? !isIncome : isIncome;
-
-        // se account.getCurrentBalance() não for nulo:
-            // pega account.getCurrentBalance()
-        // se account.getCurrentBalance() for nulo:
-            // pega BigDecimal.ZERO
-        BigDecimal currentBalance = account.getCurrentBalance() != null
-                ? account.getCurrentBalance()
-                : BigDecimal.ZERO;
-
-        // se shouldAdd for verdadeiro:
-            // soma o valor na conta
-        // se shouldAdd for false:
-            // subtrai o valor da conta
-        BigDecimal updatedBalance = shouldAdd
-                ? currentBalance.add(amount)
-                : currentBalance.subtract(amount);
-
-        // atribui o novo saldo da conta
-        account.setCurrentBalance(updatedBalance);
+        utils.moveBetween(sourceAccount, destinationAccount, event.amount());
+        utils.checkBalances(locked);
+        utils.saveAll(sourceAccount, destinationAccount);
     }
 }

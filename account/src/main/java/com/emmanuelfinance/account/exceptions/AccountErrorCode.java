@@ -12,6 +12,10 @@ public enum AccountErrorCode {
     RESTORE_ACCOUNT_NOT_DELETED(
             HttpStatus.CONFLICT,
             "It's not possible to restore an account that isn't deleted."
+    ),
+    NOT_ENOUGH_BALANCE(
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            "You can't perform this action because there isn't enough balance."
     );
 
     private final HttpStatus status;

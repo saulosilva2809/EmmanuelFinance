@@ -1,8 +1,11 @@
 package com.emmanuelfinance.creditcard.creditcard.services;
 
+import com.emmanuelfinance.creditcard.creditcard.exceptions.CreditCardDomainException;
+import com.emmanuelfinance.creditcard.creditcard.exceptions.CreditCardErrorCode;
 import com.emmanuelfinance.creditcard.creditcard.CreditCard;
 import com.emmanuelfinance.creditcard.creditcard.CreditCardRepository;
 import com.emmanuelfinance.creditcard.creditcard.CreditCardSelector;
+import com.emmanuelfinance.creditcard.creditcard.utils.CreditCardBalanceKafkaUtils;
 import com.emmanuelfinance.creditcard.invoice.services.InvoiceService;
 import com.emmanuelfinance.creditcard.outbox.OutboxService;
 import com.emmanuelfinance.shared.kafka.ProcessedEventService;
@@ -13,6 +16,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.UUID;
 
 
@@ -25,20 +29,19 @@ public class CreditCardBalanceKafkaService {
     private final InvoiceService invoiceService;
     private final CreditCardRepository creditCardRepository;
     private final OutboxService outboxService;
-    private final ProcessedEventService processedEventService;
-
+    private final CreditCardBalanceKafkaUtils utils;
 
     // altera o limite disponível no cartão após uma transação ser criada
     @Transactional
     public void processTransactionCreate(TransactionCreatedEvent event) {
-        if (alreadyProcessed(event.eventId())) {
+        if (utils.alreadyProcessed(event.eventId())) {
             return;
         }
 
         // pega o cartão
-        CreditCard creditCard = creditCardSelector.getCreditCardByIdInternal(event.creditCardId());
-        // subtrai no limite
-        creditCard.setAvailableLimit(creditCard.getAvailableLimit().subtract(event.amount()));
+        CreditCard creditCard = creditCardSelector.getCreditCardByIdWithLock(event.creditCardId());
+        // tira do limite, ou recusa se não couber
+        utils.takeFromLimit(creditCard, event.amount());
 
         // salva no postgres
         creditCardRepository.saveAndFlush(creditCard);
@@ -51,11 +54,11 @@ public class CreditCardBalanceKafkaService {
     // altera o limite disponível no cartão após deletar uma transação
     @Transactional
     public void processTransactionDeletion(TransactionDeletedAndRestoreEvent event) {
-        if (alreadyProcessed(event.eventId())) {
+        if (utils.alreadyProcessed(event.eventId())) {
             return;
         }
 
-        CreditCard creditCard = creditCardSelector.getCreditCardByIdInternal(event.creditCardId());
+        CreditCard creditCard = creditCardSelector.getCreditCardByIdWithLock(event.creditCardId());
         // restaura o limite
         creditCard.setAvailableLimit(creditCard.getAvailableLimit().add(event.amount()));
 
@@ -71,27 +74,17 @@ public class CreditCardBalanceKafkaService {
     // altera o limite disponível no cartão após restaurar uma transação
     @Transactional
     public void processTransactionRestore(TransactionDeletedAndRestoreEvent event) {
-        if (alreadyProcessed(event.eventId())) {
+        if (utils.alreadyProcessed(event.eventId())) {
             return;
         }
 
-        CreditCard creditCard = creditCardSelector.getCreditCardByIdInternal(event.creditCardId());
-        // subtrai no limite
-        creditCard.setAvailableLimit(creditCard.getAvailableLimit().subtract(event.amount()));
+        CreditCard creditCard = creditCardSelector.getCreditCardByIdWithLock(event.creditCardId());
+        // tira do limite, ou recusa se não couber
+        utils.takeFromLimit(creditCard, event.amount());
 
         creditCardRepository.saveAndFlush(creditCard);
         outboxService.creditCardChanged(creditCard);
         // restaura invoices
         invoiceService.restore(event);
-    }
-
-    // o kafka pode entregar o mesmo aviso mais de uma vez, e o limite e a fatura só podem mudar na primeira
-    private boolean alreadyProcessed(UUID eventId) {
-        if (processedEventService.register(eventId)) {
-            return false;
-        }
-
-        log.warn("Aviso {} já processado, ignorado.", eventId);
-        return true;
     }
 }
