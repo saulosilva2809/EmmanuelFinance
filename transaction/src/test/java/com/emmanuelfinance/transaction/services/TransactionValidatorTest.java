@@ -16,14 +16,14 @@ import com.emmanuelfinance.transaction.transaction.dtos.CreateTransactionDTO;
 import com.emmanuelfinance.transaction.transaction.dtos.UpdateTransactionDTO;
 import com.emmanuelfinance.transaction.transaction.exceptions.TransactionDomainException;
 import com.emmanuelfinance.transaction.transaction.exceptions.TransactionErrorCode;
-import com.emmanuelfinance.transaction.transaction.services.TransactionValidatorService;
+import com.emmanuelfinance.transaction.transaction.validators.TransactionValidator;
+import com.emmanuelfinance.transaction.transaction.validators.TransactionValidatorUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.function.Executable;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -36,7 +36,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
-public class TransactionValidatorServiceTest {
+public class TransactionValidatorTest {
 
     @Mock
     private AccountOwnershipValidator accountOwnershipValidator;
@@ -53,8 +53,7 @@ public class TransactionValidatorServiceTest {
     @Mock
     private CreditCardClient creditCardClient;
 
-    @InjectMocks
-    private TransactionValidatorService validator;
+    private TransactionValidator validator;
 
     private final UUID userId = UUID.randomUUID();
     private final UUID accountId = UUID.randomUUID();
@@ -63,6 +62,12 @@ public class TransactionValidatorServiceTest {
 
     @BeforeEach
     void setUp() {
+        // o utils é o de verdade, para o teste cobrir as regras junto com a ordem das chamadas
+        validator = new TransactionValidator(new TransactionValidatorUtils(
+                accountOwnershipValidator, categoryClientCacheService, creditCardClientCacheService,
+                accountClient, creditCardClient
+        ));
+
         // por padrão a conta tem saldo suficiente; os testes de saldo sobrescrevem este stub
         stubBalance(accountId, "1000.00");
     }
@@ -116,6 +121,17 @@ public class TransactionValidatorServiceTest {
             CreateTransactionDTO dto = TransactionTestDataBuilder.cardDTO(accountId, categoryId, creditCardId, 3);
 
             assertDoesNotThrow(() -> validator.create.validate(dto));
+        }
+
+        @Test
+        @DisplayName("Deve lançar erro quando o valor for negativo")
+        void shouldThrowWhenAmountIsNegative() {
+            CreateTransactionDTO dto = TransactionTestDataBuilder.createDTO(
+                    accountId, categoryId, null, new BigDecimal("-1.00"), 1, false, null, TypeTransactionEnum.EXPENSE
+            );
+
+            assertDomainError(TransactionErrorCode.VALUE_LESS_THAN_ZERO, () -> validator.create.validate(dto));
+            verifyNoInteractions(accountOwnershipValidator);
         }
 
         @Test

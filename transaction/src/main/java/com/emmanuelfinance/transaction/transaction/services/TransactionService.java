@@ -15,6 +15,7 @@ import com.emmanuelfinance.transaction.transaction.exceptions.TransactionDomainE
 import com.emmanuelfinance.transaction.transaction.exceptions.TransactionErrorCode;
 import com.emmanuelfinance.transaction.transaction.outbox.TransactionOutbox;
 import com.emmanuelfinance.transaction.transaction.services.scheduler.TransactionSchedulerService;
+import com.emmanuelfinance.transaction.transaction.validators.TransactionValidator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,7 +32,7 @@ public class TransactionService {
     private final TransactionMapper transactionMapper;
     private final TransactionSelector transactionSelector;
     private final IdempotencyService idempotencyService;
-    private final TransactionValidatorService transactionValidatorService;
+    private final TransactionValidator transactionValidator;
     private final TransactionOutboxEventsService transactionOutboxEventsService;
     private final TransactionSchedulerService transactionSchedulerService;
     private final TransactionOutbox transactionOutbox;
@@ -49,7 +50,7 @@ public class TransactionService {
     public ResponseTransactionDTO create(CreateTransactionDTO data) {
         UUID userId = securityUtils.getCurrentUserId();
 
-        transactionValidatorService.create.validate(data);
+        transactionValidator.create.validate(data);
 
         String idempotencyKey = idempotencyService.generateKey(IdempotencyDataDTO.builder()
                 .userId(userId)
@@ -97,7 +98,7 @@ public class TransactionService {
         TypeTransactionEnum oldType = transaction.getType();
         StatusTransactionEnum oldStatus = transaction.getStatus();
 
-        transactionValidatorService.update.validate(transaction, data);
+        transactionValidator.update.validate(transaction, data);
 
         transactionMapper.updateEntityFromDTO(data, transaction);
 
@@ -137,7 +138,7 @@ public class TransactionService {
     @Transactional
     public void delete(UUID transactionId) {
         Transaction transaction = transactionSelector.getTransactionById(transactionId);
-        transactionValidatorService.delete.validate(transaction);
+        transactionValidator.delete.validate(transaction);
 
         transactionRepository.delete(transaction);
         transactionOutbox.transactionDeleted(transaction);
@@ -149,7 +150,7 @@ public class TransactionService {
     @Transactional
     public void restore(UUID transactionId) {
         Transaction transaction = transactionSelector.getTransactionByIdIncluingDeleted(transactionId);
-        transactionValidatorService.restore.validate(transaction);
+        transactionValidator.restore.validate(transaction);
 
         transaction.setDeleted(false);
         transactionRepository.saveAndFlush(transaction);

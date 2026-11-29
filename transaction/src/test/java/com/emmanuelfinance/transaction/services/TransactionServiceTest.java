@@ -26,8 +26,9 @@ import com.emmanuelfinance.transaction.transaction.outbox.TransactionOutbox;
 import com.emmanuelfinance.transaction.transaction.services.IdempotencyService;
 import com.emmanuelfinance.transaction.transaction.services.TransactionOutboxEventsService;
 import com.emmanuelfinance.transaction.transaction.services.TransactionService;
-import com.emmanuelfinance.transaction.transaction.services.TransactionValidatorService;
+import com.emmanuelfinance.transaction.transaction.validators.TransactionValidator;
 import com.emmanuelfinance.transaction.transaction.services.scheduler.TransactionSchedulerService;
+import com.emmanuelfinance.transaction.transaction.validators.TransactionValidatorUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -47,7 +48,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 /**
- * O {@link TransactionValidatorService} expõe {@code create/update/restore} como campos finais inicializados
+ * O {@link TransactionValidator} expõe {@code create/update/restore} como campos finais inicializados
  * no construtor, então um mock dele deixaria esses campos nulos. Por isso usamos o validator real, alimentado
  * por mocks dos clients externos, e montamos o service manualmente.
  */
@@ -99,9 +100,10 @@ public class TransactionServiceTest {
 
     @BeforeEach
     void setUp() {
-        TransactionValidatorService validator = new TransactionValidatorService(
-                accountOwnershipValidator, categoryClientCacheService, creditCardClientCacheService, accountClient, creditCardClient
-        );
+        TransactionValidator validator = new TransactionValidator(new TransactionValidatorUtils(
+                accountOwnershipValidator, categoryClientCacheService, creditCardClientCacheService,
+                accountClient, creditCardClient
+        ));
 
         transactionService = new TransactionService(
                 transactionRepository,
