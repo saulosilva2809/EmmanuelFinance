@@ -27,15 +27,15 @@ public class AccountSelector {
     public Account getAccountByIdIncludingDeleted(UUID accountId) {
         UUID userId = securityUtils.getCurrentUserId();
 
-        Account account = accountRepository.findByIdAndUserIdIncludingDeleted(accountId, userId)
+        Account account = accountRepository.findIncludingDeletedByIdAndUserId(accountId, userId)
                 .orElseThrow(() -> new AccountDomainException(AccountErrorCode.ACCOUNT_NOT_FOUND));
 
         return account;
     }
 
-    // procura conta pelo id
-    public Account getAccountByIdInternal(UUID accountId) {
-        Account account = accountRepository.findById(accountId)
+    // procura a conta pelo id e trava a linha até o fim da transação, para ninguém mexer no saldo ao mesmo tempo
+    public Account getAccountByIdWithLock(UUID accountId) {
+        Account account = accountRepository.findForUpdateById(accountId)
                 .orElseThrow(() -> new AccountDomainException(AccountErrorCode.ACCOUNT_NOT_FOUND));
 
         return account;
