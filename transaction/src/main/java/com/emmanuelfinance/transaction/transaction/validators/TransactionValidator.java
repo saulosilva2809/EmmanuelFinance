@@ -16,6 +16,7 @@ public class TransactionValidator {
     public final UpdateValidations update = new UpdateValidations();
     public final DeleteValidations delete = new DeleteValidations();
     public final RestoreValidations restore = new RestoreValidations();
+    public final PayValidations pay = new PayValidations();
 
     public class CreateValidations {
         public void validate(CreateTransactionDTO data) {
@@ -39,8 +40,6 @@ public class TransactionValidator {
             utils.validateNewAmount(existing, data);
             utils.validateNewAccountOwnership(existing, data);
             utils.validateNewCategory(existing, data);
-            utils.validateSchedulingOfUnscheduled(existing, data);
-            utils.validateDateWhenUnscheduling(data);
             utils.validateNewScheduledDate(existing, data);
             utils.validateBalanceAfterUpdate(existing, data);
         }
@@ -58,6 +57,13 @@ public class TransactionValidator {
             utils.checkIfTransactionIsDeleted(transaction);
             utils.checkIfIsNotInvoicePayment(transaction);
             utils.validateFundsOnRestore(transaction);
+        }
+    }
+
+    public class PayValidations {
+        public void validate(Transaction transaction) {
+            utils.checkTransactionStatus(transaction);
+            utils.validateFundsOnPayment(transaction);
         }
     }
 }

@@ -116,4 +116,34 @@ public class TransactionSchedulerServiceTest {
             TransactionSynchronizationManager.clearSynchronization();
         }
     }
+
+    @Test
+    @DisplayName("Dentro de uma transação do banco, só deve tirar o agendamento depois do commit")
+    void shouldCancelOnlyAfterTheCommit() {
+        UUID transactionId = UUID.randomUUID();
+        doReturn(future).when(taskScheduler).schedule(any(Runnable.class), any(Instant.class));
+        transactionSchedulerService.schedule(transactionId, LocalDateTime.now().plusHours(1));
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            transactionSchedulerService.cancelAfterCommit(transactionId);
+            verifyNoInteractions(future);
+
+            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+            verify(future).cancel(false);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    @DisplayName("Fora de uma transação do banco, deve tirar o agendamento na hora")
+    void shouldCancelAtOnceWithoutADatabaseTransaction() {
+        UUID transactionId = UUID.randomUUID();
+        doReturn(future).when(taskScheduler).schedule(any(Runnable.class), any(Instant.class));
+        transactionSchedulerService.schedule(transactionId, LocalDateTime.now().plusHours(1));
+
+        transactionSchedulerService.cancelAfterCommit(transactionId);
+
+        verify(future).cancel(false);
+    }
 }

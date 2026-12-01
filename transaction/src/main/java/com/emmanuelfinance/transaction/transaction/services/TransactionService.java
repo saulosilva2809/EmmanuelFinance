@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Service
@@ -101,16 +102,6 @@ public class TransactionService {
         transactionValidator.update.validate(transaction, data);
 
         transactionMapper.updateEntityFromDTO(data, transaction);
-
-        // valida se desativou o agendamento
-        if (!transaction.isScheduled()) {
-            transaction.setDate(null);
-            transaction.setStatus(StatusTransactionEnum.PAID);
-
-            // cancela os agendamentos
-            transactionSchedulerService.cancel(transaction.getId());
-        }
-
         Transaction updatedTransaction = transactionRepository.saveAndFlush(transaction);
 
         // publica evento de transaction alterada
@@ -158,5 +149,27 @@ public class TransactionService {
 
         // evento de transação restaurada
         transactionOutboxEventsService.publishTransactionRestoreEventIfPaid(transaction);
+    }
+
+    @Transactional
+    public void pay(UUID transactionId) {
+        Transaction transaction = transactionSelector.getTransactionByUserIdAndIdForUpdate(transactionId);
+
+        transactionValidator.pay.validate(transaction);
+
+        // a data passa a ser a do pagamento, e é por ela que o cartão escolhe a fatura.
+        // quando a pessoa lançou continua guardado na data de criação
+        transaction.setStatus(StatusTransactionEnum.PAID);
+        transaction.setScheduled(false);
+        transaction.setDate(LocalDateTime.now());
+        transactionSchedulerService.cancelAfterCommit(transactionId);
+
+        Transaction updatedTransaction = transactionRepository.saveAndFlush(transaction);
+
+        // salva a transação alterada no mongo
+        transactionOutbox.transactionChanged(updatedTransaction);
+
+        // publica um evento no kafka avisando que uma transação foi paga
+        transactionOutboxEventsService.publishTransactionCreatedEventIfPaid(updatedTransaction);
     }
 }

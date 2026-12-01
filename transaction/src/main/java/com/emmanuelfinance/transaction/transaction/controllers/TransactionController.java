@@ -88,4 +88,10 @@ public class TransactionController {
         transactionService.restore(id);
         return ResponseEntity.noContent().build();
     }
+
+    @PostMapping("/pay/{id}")
+    public ResponseEntity<Void> pay(@PathVariable UUID id) {
+        transactionService.pay(id);
+        return ResponseEntity.noContent().build();
+    }
 }

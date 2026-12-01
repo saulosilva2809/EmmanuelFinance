@@ -37,8 +37,15 @@ public class TransactionSelector {
         return transaction;
     }
 
-    public Transaction getTransactionByIdForUpdate(UUID id) {
-        return transactionRepository.findByIdForUpdate(id).orElseThrow(TransactionNotFound::new);
+    public Transaction getTransactionByIdForUpdate(UUID transactionId) {
+        return transactionRepository.findByIdForUpdate(transactionId)
+                .orElseThrow(TransactionNotFound::new);
+    }
+
+    public Transaction getTransactionByUserIdAndIdForUpdate(UUID transactionId) {
+        UUID userId = securityUtils.getCurrentUserId();
+        return transactionRepository.findByIdAndUserIdForUpdate(transactionId, userId)
+                .orElseThrow(TransactionNotFound::new);
     }
 
     public List<Transaction> getPendingTransactionsAfter(LocalDateTime date) {

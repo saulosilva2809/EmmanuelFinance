@@ -325,7 +325,7 @@ public class TransactionValidatorTest {
             Transaction existing = TransactionTestDataBuilder.transactionEntity(userId);
             existing.setAccountId(accountId);
             UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(
-                    null, null, null, new BigDecimal("500.00"), null, null, null
+                    null, null, null, new BigDecimal("500.00"), null, null
             );
 
             assertDomainError(TransactionErrorCode.INSUFFICIENT_BALANCE, () -> validator.update.validate(existing, dto));
@@ -339,7 +339,7 @@ public class TransactionValidatorTest {
             Transaction existing = TransactionTestDataBuilder.transactionEntity(userId);
             existing.setAccountId(accountId);
             UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(
-                    newAccountId, null, null, new BigDecimal("80.00"), null, null, null
+                    newAccountId, null, null, new BigDecimal("80.00"), null, null
             );
 
             assertDomainError(TransactionErrorCode.INSUFFICIENT_BALANCE, () -> validator.update.validate(existing, dto));
@@ -350,7 +350,7 @@ public class TransactionValidatorTest {
         void shouldNotValidateBalanceOnPartialUpdate() {
             Transaction existing = TransactionTestDataBuilder.transactionEntity(userId);
             UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(
-                    null, null, "Nova descrição", null, null, null, null
+                    null, null, "Nova descrição", null, null, null
             );
 
             assertDoesNotThrow(() -> validator.update.validate(existing, dto));
@@ -383,7 +383,7 @@ public class TransactionValidatorTest {
         @DisplayName("Deve validar a posse da conta quando a conta for alterada")
         void shouldValidateAccountWhenChanged() {
             UUID newAccountId = UUID.randomUUID();
-            UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(newAccountId, null, null, null, null, null, null);
+            UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(newAccountId, null, null, null, null, null);
 
             stubBalance(newAccountId, "1000.00");
 
@@ -395,7 +395,7 @@ public class TransactionValidatorTest {
         @Test
         @DisplayName("Não deve validar a posse da conta quando for a mesma conta")
         void shouldNotValidateAccountWhenUnchanged() {
-            UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(accountId, null, null, null, null, null, null);
+            UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(accountId, null, null, null, null, null);
 
             validator.update.validate(existing(false), dto);
 
@@ -406,7 +406,7 @@ public class TransactionValidatorTest {
         @DisplayName("Deve validar a categoria com o tipo atual da transação")
         void shouldValidateCategoryAgainstExistingType() {
             stubCategory(TypeTransactionEnum.INCOME);
-            UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(null, categoryId, null, null, null, null, null);
+            UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(null, categoryId, null, null, null, null);
 
             assertDomainError(TransactionErrorCode.INCOMPATIBLE_CATEGORY_TYPE,
                     () -> validator.update.validate(existing(false), dto));
@@ -417,71 +417,128 @@ public class TransactionValidatorTest {
         void shouldValidateCategoryAgainstNewType() {
             stubCategory(TypeTransactionEnum.INCOME);
             UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(
-                    null, categoryId, null, null, null, null, TypeTransactionEnum.INCOME
+                    null, categoryId, null, null, null, TypeTransactionEnum.INCOME
             );
 
             assertDoesNotThrow(() -> validator.update.validate(existing(false), dto));
         }
 
         @Test
-        @DisplayName("Deve lançar erro ao agendar uma transação que não era agendada")
-        void shouldThrowWhenSchedulingUnscheduledTransaction() {
+        @DisplayName("Deve lançar erro ao informar data em uma transação que não é agendada")
+        void shouldThrowWhenUnscheduledReceivesADate() {
             UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(
-                    null, null, null, null, true, LocalDateTime.now().plusDays(1), null
-            );
-
-            assertDomainError(TransactionErrorCode.CANNOT_SCHEDULE_UNSCHEDULED_TRANSACTION,
-                    () -> validator.update.validate(existing(false), dto));
-        }
-
-        @Test
-        @DisplayName("Deve lançar erro ao desativar o agendamento informando data")
-        void shouldThrowWhenUnschedulingWithDate() {
-            UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(
-                    null, null, null, null, false, LocalDateTime.now().plusDays(1), null
+                    null, null, null, null, LocalDateTime.now().plusDays(1), null
             );
 
             assertDomainError(TransactionErrorCode.UNSCHEDULED_TRANSACTION_DATE_NOT_ALLOWED,
-                    () -> validator.update.validate(existing(true), dto));
-        }
-
-        @Test
-        @DisplayName("Deve permitir desativar o agendamento sem data")
-        void shouldAllowUnschedulingWithoutDate() {
-            UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(null, null, null, null, false, null, null);
-
-            assertDoesNotThrow(() -> validator.update.validate(existing(true), dto));
+                    () -> validator.update.validate(existing(false), dto));
         }
 
         // o mapper ignora campos nulos, então sem data nova a transação mantém a data que já tinha
         @Test
-        @DisplayName("Deve manter a data existente quando a transação continuar agendada sem data nova")
-        void shouldKeepTheExistingDateWhenScheduledWithoutNewDate() {
-            UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(null, null, null, null, true, null, null);
+        @DisplayName("Deve alterar uma transação agendada sem exigir uma data nova")
+        void shouldNotRequireADateToUpdateAScheduledTransaction() {
+            UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(
+                    null, null, "Nova descrição", null, null, null
+            );
 
             assertDoesNotThrow(() -> validator.update.validate(existing(true), dto));
         }
 
         @Test
-        @DisplayName("Deve validar a data nova mesmo quando o campo scheduled não for informado")
-        void shouldValidateTheNewDateEvenWhenTheScheduledFlagIsOmitted() {
+        @DisplayName("Deve aceitar uma nova data futura em uma transação agendada")
+        void shouldAcceptANewFutureDate() {
             UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(
-                    null, null, null, null, null, LocalDateTime.now().minusDays(1), null
+                    null, null, null, null, LocalDateTime.now().plusDays(3), null
             );
 
-            assertDomainError(TransactionErrorCode.TRANSACTION_SCHEDULED_IN_THE_PAST,
-                    () -> validator.update.validate(existing(true), dto));
+            assertDoesNotThrow(() -> validator.update.validate(existing(true), dto));
         }
 
         @Test
         @DisplayName("Deve lançar erro quando a nova data agendada estiver no passado")
         void shouldThrowWhenNewDateIsInThePast() {
             UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(
-                    null, null, null, null, true, LocalDateTime.now().minusDays(1), null
+                    null, null, null, null, LocalDateTime.now().minusDays(1), null
             );
 
             assertDomainError(TransactionErrorCode.TRANSACTION_SCHEDULED_IN_THE_PAST,
                     () -> validator.update.validate(existing(true), dto));
+        }
+    }
+
+    @Nested
+    @DisplayName("Cenários do pay.validate")
+    class PayTests {
+
+        private Transaction pending(String amount) {
+            Transaction transaction = TransactionTestDataBuilder.pendingTransactionEntity(
+                    userId, LocalDateTime.now().plusDays(1));
+            transaction.setAccountId(accountId);
+            transaction.setAmount(new BigDecimal(amount));
+            transaction.setType(TypeTransactionEnum.EXPENSE);
+            return transaction;
+        }
+
+        @Test
+        @DisplayName("Deve permitir pagar uma despesa pendente igual ao saldo")
+        void shouldAcceptAPendingExpenseWithBalance() {
+            stubBalance(accountId, "100.00");
+
+            assertDoesNotThrow(() -> validator.pay.validate(pending("100.00")));
+        }
+
+        @Test
+        @DisplayName("Deve recusar o pagamento de uma despesa sem saldo")
+        void shouldRefuseAnExpenseWithoutBalance() {
+            stubBalance(accountId, "99.99");
+
+            assertDomainError(TransactionErrorCode.INSUFFICIENT_BALANCE,
+                    () -> validator.pay.validate(pending("100.00")));
+        }
+
+        @Test
+        @DisplayName("Deve permitir antecipar uma receita mesmo sem saldo")
+        void shouldAcceptAPendingIncome() {
+            stubBalance(accountId, "0.00");
+            Transaction income = pending("100.00");
+            income.setType(TypeTransactionEnum.INCOME);
+
+            assertDoesNotThrow(() -> validator.pay.validate(income));
+        }
+
+        @Test
+        @DisplayName("Não deve permitir pagar uma transação já paga")
+        void shouldRefuseAPaidTransaction() {
+            Transaction paid = pending("10.00");
+            paid.setStatus(StatusTransactionEnum.PAID);
+
+            assertDomainError(TransactionErrorCode.INVALID_PAYMENT_TRANSACTION_STATUS,
+                    () -> validator.pay.validate(paid));
+            verifyNoInteractions(accountClient);
+        }
+
+        @Test
+        @DisplayName("Não deve permitir pagar uma transação que falhou")
+        void shouldRefuseAFailedTransaction() {
+            Transaction failed = pending("10.00");
+            failed.setStatus(StatusTransactionEnum.FAILED);
+
+            assertDomainError(TransactionErrorCode.INVALID_PAYMENT_TRANSACTION_STATUS,
+                    () -> validator.pay.validate(failed));
+            verifyNoInteractions(accountClient);
+        }
+
+        @Test
+        @DisplayName("Compra no cartão agendada antes da proibição deve conferir o limite, e não o saldo")
+        void shouldCheckTheCardLimitForAnOldScheduledPurchase() {
+            stubCard(accountId, "50.00");
+            Transaction purchase = pending("100.00");
+            purchase.setCreditCardId(creditCardId);
+
+            assertDomainError(TransactionErrorCode.INSUFFICIENT_LIMIT_ON_THE_CARD,
+                    () -> validator.pay.validate(purchase));
+            verifyNoInteractions(accountClient);
         }
     }
 
@@ -547,7 +604,7 @@ public class TransactionValidatorTest {
 
         private UpdateTransactionDTO newAmount(String amount) {
             return TransactionTestDataBuilder.updateDTO(
-                    null, null, null, new BigDecimal(amount), null, null, null);
+                    null, null, null, new BigDecimal(amount), null, null);
         }
 
         @Test
@@ -568,7 +625,7 @@ public class TransactionValidatorTest {
             income.setType(TypeTransactionEnum.INCOME);
             lenient().when(categoryClientCacheService.getCategoryInternalSummaryDTO(any())).thenReturn(null);
             UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(
-                    null, null, null, null, null, null, TypeTransactionEnum.EXPENSE);
+                    null, null, null, null, null, TypeTransactionEnum.EXPENSE);
 
             assertDomainError(TransactionErrorCode.INSUFFICIENT_BALANCE,
                     () -> validator.update.validate(income, dto));

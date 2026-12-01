@@ -44,6 +44,51 @@ public class TransactionSelectorTest {
     }
 
     @Nested
+    @DisplayName("Cenários do getTransactionByUserIdAndIdForUpdate")
+    class GetTransactionByUserIdAndIdForUpdateTests {
+
+        private final UUID userId = UUID.randomUUID();
+
+        private Transaction savedPending(UUID owner, boolean deleted) {
+            Transaction transaction = TransactionTestDataBuilder.pendingTransactionEntity(
+                    owner, LocalDateTime.now().plusDays(1));
+            transaction.setId(null);
+            transaction.setDeleted(deleted);
+            return save(transaction);
+        }
+
+        @Test
+        @DisplayName("Deve devolver a transação do usuário logado")
+        void shouldReturnTheTransactionOfTheCurrentUser() {
+            when(securityUtils.getCurrentUserId()).thenReturn(userId);
+            Transaction saved = savedPending(userId, false);
+
+            assertEquals(saved.getId(),
+                    transactionSelector.getTransactionByUserIdAndIdForUpdate(saved.getId()).getId());
+        }
+
+        @Test
+        @DisplayName("Não deve devolver a transação de outro usuário")
+        void shouldNotReturnTheTransactionOfAnotherUser() {
+            when(securityUtils.getCurrentUserId()).thenReturn(userId);
+            Transaction saved = savedPending(UUID.randomUUID(), false);
+
+            assertThrows(TransactionNotFound.class,
+                    () -> transactionSelector.getTransactionByUserIdAndIdForUpdate(saved.getId()));
+        }
+
+        @Test
+        @DisplayName("Não deve devolver uma transação excluída")
+        void shouldNotReturnADeletedTransaction() {
+            when(securityUtils.getCurrentUserId()).thenReturn(userId);
+            Transaction saved = savedPending(userId, true);
+
+            assertThrows(TransactionNotFound.class,
+                    () -> transactionSelector.getTransactionByUserIdAndIdForUpdate(saved.getId()));
+        }
+    }
+
+    @Nested
     @DisplayName("Cenários do getTransactionById")
     class GetTransactionByIdTests {
 
