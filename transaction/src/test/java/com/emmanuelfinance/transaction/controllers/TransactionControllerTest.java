@@ -417,6 +417,43 @@ public class TransactionControllerTest {
     }
 
     @Nested
+    @DisplayName("Cenários do POST /transactions/pay/{id}")
+    class PayTests {
+
+        @Test
+        @DisplayName("Deve retornar 204 No Content quando a transação for paga")
+        void shouldReturn204WhenPaid() throws Exception {
+            UUID id = UUID.randomUUID();
+
+            mockMvc.perform(post("/transactions/pay/{id}", id).with(csrf()))
+                    .andExpect(status().isNoContent());
+
+            verify(transactionService, times(1)).pay(id);
+        }
+
+        @Test
+        @DisplayName("Deve retornar 404 Not Found quando a transação não existir")
+        void shouldReturn404WhenNotFound() throws Exception {
+            UUID id = UUID.randomUUID();
+            doThrow(new TransactionNotFound()).when(transactionService).pay(id);
+
+            mockMvc.perform(post("/transactions/pay/{id}", id).with(csrf()))
+                    .andExpect(status().isNotFound());
+        }
+
+        @Test
+        @DisplayName("Deve retornar 422 quando a transação não estiver pendente")
+        void shouldReturn422WhenNotPending() throws Exception {
+            UUID id = UUID.randomUUID();
+            doThrow(new TransactionDomainException(TransactionErrorCode.INVALID_PAYMENT_TRANSACTION_STATUS))
+                    .when(transactionService).pay(id);
+
+            mockMvc.perform(post("/transactions/pay/{id}", id).with(csrf()))
+                    .andExpect(status().isUnprocessableEntity());
+        }
+    }
+
+    @Nested
     @DisplayName("Cenários do DELETE /transactions/{id}")
     class DeleteTests {
 

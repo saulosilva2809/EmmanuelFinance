@@ -275,7 +275,7 @@ public class TransactionServiceTest {
             BigDecimal oldAmount = transaction.getAmount();
             UUID newAccountId = UUID.randomUUID();
             UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(
-                    newAccountId, null, null, new BigDecimal("200.00"), null, null, null
+                    newAccountId, null, null, new BigDecimal("200.00"), null, null
             );
 
             when(transactionSelector.getTransactionById(transaction.getId())).thenReturn(transaction);
@@ -296,40 +296,13 @@ public class TransactionServiceTest {
         }
 
         @Test
-        @DisplayName("Ao desativar o agendamento deve limpar a data, marcar como PAID e cancelar o agendamento")
-        void shouldCancelScheduleWhenSchedulingIsDisabled() {
-            Transaction transaction = TransactionTestDataBuilder.pendingTransactionEntity(
-                    userId, LocalDateTime.now().plusDays(1)
-            );
-            UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(null, null, null, null, false, null, null);
-
-            when(transactionSelector.getTransactionById(transaction.getId())).thenReturn(transaction);
-            doAnswer(invocation -> {
-                transaction.setScheduled(false);
-                return null;
-            }).when(transactionMapper).updateEntityFromDTO(dto, transaction);
-            when(transactionRepository.saveAndFlush(transaction)).thenReturn(transaction);
-
-            transactionService.update(transaction.getId(), dto);
-
-            assertNull(transaction.getDate());
-            assertEquals(StatusTransactionEnum.PAID, transaction.getStatus());
-            verify(transactionSchedulerService, times(1)).cancel(transaction.getId());
-            verify(transactionSchedulerService, never()).schedule(any(), any());
-            verify(transactionOutboxEventsService, times(1)).publishTransactionUpdatedEventIfPaid(
-                    transaction, transaction.getAccountId(), transaction.getAmount(), TypeTransactionEnum.EXPENSE,
-                    StatusTransactionEnum.PENDING
-            );
-        }
-
-        @Test
         @DisplayName("Deve reagendar quando continuar agendada e PENDING")
         void shouldRescheduleWhenStillScheduledAndPending() {
             Transaction transaction = TransactionTestDataBuilder.pendingTransactionEntity(
                     userId, LocalDateTime.now().plusDays(1)
             );
             LocalDateTime newDate = LocalDateTime.now().plusDays(5);
-            UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(null, null, null, null, true, newDate, null);
+            UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(null, null, null, null, newDate, null);
 
             when(transactionSelector.getTransactionById(transaction.getId())).thenReturn(transaction);
             doAnswer(invocation -> {
@@ -349,14 +322,88 @@ public class TransactionServiceTest {
         void shouldNotSaveWhenValidationFails() {
             Transaction transaction = TransactionTestDataBuilder.transactionEntity(userId);
             UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(
-                    null, null, null, null, true, LocalDateTime.now().plusDays(1), null
+                    null, null, null, null, LocalDateTime.now().plusDays(1), null
             );
             when(transactionSelector.getTransactionById(transaction.getId())).thenReturn(transaction);
 
-            assertDomainError(TransactionErrorCode.CANNOT_SCHEDULE_UNSCHEDULED_TRANSACTION,
+            assertDomainError(TransactionErrorCode.UNSCHEDULED_TRANSACTION_DATE_NOT_ALLOWED,
                     () -> transactionService.update(transaction.getId(), dto));
 
             verifyNoInteractions(transactionMapper, transactionRepository, transactionOutboxEventsService, transactionOutbox);
+        }
+    }
+
+    @Nested
+    @DisplayName("Cenários do pay")
+    class PayTests {
+
+        private Transaction pending() {
+            Transaction transaction = TransactionTestDataBuilder.pendingTransactionEntity(
+                    userId, LocalDateTime.now().plusDays(10));
+            when(transactionSelector.getTransactionByUserIdAndIdForUpdate(transaction.getId())).thenReturn(transaction);
+            return transaction;
+        }
+
+        @Test
+        @DisplayName("Deve pagar com a data de agora, tirar o agendamento e publicar os avisos")
+        void shouldPayAPendingTransactionNow() {
+            Transaction transaction = pending();
+            stubAccountBalance(transaction.getAccountId());
+            when(transactionRepository.saveAndFlush(transaction)).thenReturn(transaction);
+            LocalDateTime before = LocalDateTime.now();
+
+            transactionService.pay(transaction.getId());
+
+            assertEquals(StatusTransactionEnum.PAID, transaction.getStatus());
+            assertFalse(transaction.isScheduled());
+            assertFalse(transaction.getDate().isBefore(before));
+            assertFalse(transaction.getDate().isAfter(LocalDateTime.now()));
+            verify(transactionSchedulerService).cancelAfterCommit(transaction.getId());
+            verify(transactionOutbox).transactionChanged(transaction);
+            verify(transactionOutboxEventsService).publishTransactionCreatedEventIfPaid(transaction);
+        }
+
+        @Test
+        @DisplayName("Sem saldo, deve continuar pendente e agendada")
+        void shouldKeepTheScheduleWhenThereIsNoBalance() {
+            Transaction transaction = pending();
+            LocalDateTime scheduledDate = transaction.getDate();
+            transaction.setAmount(new BigDecimal("5000.00"));
+            stubAccountBalance(transaction.getAccountId());
+
+            assertDomainError(TransactionErrorCode.INSUFFICIENT_BALANCE,
+                    () -> transactionService.pay(transaction.getId()));
+
+            assertEquals(StatusTransactionEnum.PENDING, transaction.getStatus());
+            assertTrue(transaction.isScheduled());
+            assertEquals(scheduledDate, transaction.getDate());
+            verifyNoInteractions(transactionRepository, transactionSchedulerService,
+                    transactionOutbox, transactionOutboxEventsService);
+        }
+
+        @Test
+        @DisplayName("Não deve pagar duas vezes a mesma transação")
+        void shouldNotPayTwice() {
+            Transaction transaction = pending();
+            transaction.setStatus(StatusTransactionEnum.PAID);
+
+            assertDomainError(TransactionErrorCode.INVALID_PAYMENT_TRANSACTION_STATUS,
+                    () -> transactionService.pay(transaction.getId()));
+
+            verifyNoInteractions(transactionRepository, transactionSchedulerService,
+                    transactionOutbox, transactionOutboxEventsService);
+        }
+
+        @Test
+        @DisplayName("Deve propagar TransactionNotFound quando a transação não for do usuário")
+        void shouldPropagateNotFound() {
+            UUID id = UUID.randomUUID();
+            when(transactionSelector.getTransactionByUserIdAndIdForUpdate(id)).thenThrow(new TransactionNotFound());
+
+            assertThrows(TransactionNotFound.class, () -> transactionService.pay(id));
+
+            verifyNoInteractions(transactionRepository, transactionSchedulerService,
+                    transactionOutbox, transactionOutboxEventsService);
         }
     }
 

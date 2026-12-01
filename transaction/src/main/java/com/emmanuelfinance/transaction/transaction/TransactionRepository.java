@@ -20,7 +20,11 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from Transaction t where t.id = :id")
-    Optional<Transaction> findByIdForUpdate(@Param("id") UUID id);
+    Optional<Transaction> findByIdForUpdate(@Param("id") UUID transactionId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from Transaction t where t.id = :id and t.userId = :userId and t.deleted = false")
+    Optional<Transaction> findByIdAndUserIdForUpdate(@Param("id") UUID transactionId, @Param("userId") UUID userId);
 
     List<Transaction> findByStatusAndDateAfter(
             StatusTransactionEnum status,

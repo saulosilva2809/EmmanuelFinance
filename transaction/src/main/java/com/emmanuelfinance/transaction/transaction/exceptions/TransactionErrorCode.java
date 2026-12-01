@@ -26,12 +26,12 @@ public enum TransactionErrorCode {
             HttpStatus.UNPROCESSABLE_ENTITY,
             "The transaction amount can't be less than 0."
     ),
+    INVALID_PAYMENT_TRANSACTION_STATUS(
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            "You can only pay transactions that have a pending status."
+    ),
 
     // schedule
-    CANNOT_SCHEDULE_UNSCHEDULED_TRANSACTION(
-            HttpStatus.UNPROCESSABLE_ENTITY,
-            "You can't schedule a transaction that has already been made."
-    ),
     TRANSACTION_SCHEDULED_IN_THE_PAST(
             HttpStatus.BAD_REQUEST,
             "The scheduled date can't be in the past."

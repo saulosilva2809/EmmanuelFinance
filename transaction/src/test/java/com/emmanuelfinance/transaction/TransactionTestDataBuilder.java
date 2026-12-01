@@ -75,20 +75,19 @@ public class TransactionTestDataBuilder {
             UUID categoryId,
             String description,
             BigDecimal amount,
-            Boolean scheduled,
             LocalDateTime date,
             TypeTransactionEnum type
     ) {
-        return new UpdateTransactionDTO(accountId, categoryId, description, amount, scheduled, date, type);
+        return new UpdateTransactionDTO(accountId, categoryId, description, amount, date, type);
     }
 
     /** Update vazio: nenhum campo informado. */
     public static UpdateTransactionDTO emptyUpdateDTO() {
-        return updateDTO(null, null, null, null, null, null, null);
+        return updateDTO(null, null, null, null, null, null);
     }
 
     public static UpdateTransactionDTO updateDTO() {
-        return updateDTO(null, null, "Descrição atualizada", new BigDecimal("150.00"), null, null, null);
+        return updateDTO(null, null, "Descrição atualizada", new BigDecimal("150.00"), null, null);
     }
 
     // ---------- Transaction (entidade) ----------

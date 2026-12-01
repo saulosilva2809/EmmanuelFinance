@@ -11,7 +11,6 @@ public record UpdateTransactionDTO(
         UUID categoryId,
         String description,
         BigDecimal amount,
-        Boolean scheduled,
         LocalDateTime date,
         TypeTransactionEnum type
 ) {}

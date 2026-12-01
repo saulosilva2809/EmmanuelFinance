@@ -34,6 +34,21 @@ public class TransactionSchedulerService {
         }
     }
 
+    // só tira o agendamento depois do commit: se a gravação falhar, a transação continua agendada
+    public void cancelAfterCommit(UUID transactionId) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            cancel(transactionId);
+            return;
+        }
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                cancel(transactionId);
+            }
+        });
+    }
+
     // dentro de uma transação do banco, só agenda depois do commit, para a tarefa já encontrar a linha gravada
     public void schedule(UUID transactionId, LocalDateTime scheduledDateTime) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {

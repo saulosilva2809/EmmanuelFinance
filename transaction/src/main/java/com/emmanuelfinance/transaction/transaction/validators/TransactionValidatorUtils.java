@@ -428,63 +428,30 @@ public class TransactionValidatorUtils {
     }
 
     /**
-     * Valida se uma alteração não está agendando uma transação que não era agendada.
+     * Valida a nova data informada na alteração de uma transação.
      *
      * <p>Regras:
      * <ul>
-     *     <li>Uma transação não agendada não pode passar a ser agendada</li>
-     * </ul>
-     *
-     * @param existing transação já cadastrada
-     * @param data dados da alteração
-     *
-     * @throws TransactionDomainException caso a alteração tente agendar a transação
-     */
-    public void validateSchedulingOfUnscheduled(Transaction existing, UpdateTransactionDTO data) {
-        if (!existing.isScheduled() && Boolean.TRUE.equals(data.scheduled())) {
-            throw new TransactionDomainException(TransactionErrorCode.CANNOT_SCHEDULE_UNSCHEDULED_TRANSACTION);
-        }
-    }
-
-    /**
-     * Valida a data enviada junto com a remoção do agendamento.
-     *
-     * <p>Regras:
-     * <ul>
-     *     <li>Quem desativa o agendamento não pode informar uma data</li>
-     * </ul>
-     *
-     * @param data dados da alteração
-     *
-     * @throws TransactionDomainException caso a data seja informada
-     */
-    public void validateDateWhenUnscheduling(UpdateTransactionDTO data) {
-        if (Boolean.FALSE.equals(data.scheduled()) && data.date() != null) {
-            throw new TransactionDomainException(TransactionErrorCode.UNSCHEDULED_TRANSACTION_DATE_NOT_ALLOWED);
-        }
-    }
-
-    /**
-     * Valida a nova data de uma transação que continua agendada.
-     *
-     * <p>Regras:
-     * <ul>
-     *     <li>A data só é conferida quando é informada e a transação fica agendada</li>
-     *     <li>Se o agendamento não for informado, vale o que a transação já tem</li>
+     *     <li>A data só é conferida quando é informada</li>
+     *     <li>Só uma transação agendada pode receber uma nova data</li>
      *     <li>A nova data não pode estar no passado</li>
      * </ul>
      *
      * @param existing transação já cadastrada
      * @param data dados da alteração
      *
-     * @throws TransactionDomainException caso a nova data esteja no passado
+     * @throws TransactionDomainException caso a transação não seja agendada ou a data esteja no passado
      */
     public void validateNewScheduledDate(Transaction existing, UpdateTransactionDTO data) {
-        boolean isScheduled = data.scheduled() != null ? data.scheduled() : existing.isScheduled();
-
-        if (isScheduled && data.date() != null) {
-            validateScheduledDate(isScheduled, data.date());
+        if (data.date() == null) {
+            return;
         }
+
+        if (!existing.isScheduled()) {
+            throw new TransactionDomainException(TransactionErrorCode.UNSCHEDULED_TRANSACTION_DATE_NOT_ALLOWED);
+        }
+
+        validateScheduledDate(true, data.date());
     }
 
     // ---------------------------------------------------------------- exclusão e restauração
@@ -544,6 +511,49 @@ public class TransactionValidatorUtils {
             validateCreditCardLimit(transaction.getCreditCardId(), transaction.getAmount());
         } else if (StatusTransactionEnum.PAID.equals(transaction.getStatus())) {
             // a despesa paga volta a sair da conta quando é restaurada
+            validateAccountBalance(transaction.getAmount(), transaction.getAccountId(), transaction.getType());
+        }
+    }
+
+    // ---------------------------------------------------------------- pagamento (transações agendadas)
+
+    /**
+     * Valida se a transação está pendente para ser paga antes da data.
+     *
+     * <p>Regras:
+     * <ul>
+     *     <li>Apenas transações PENDING, ou seja, agendadas e ainda não executadas, podem ser pagas</li>
+     * </ul>
+     *
+     * @param transaction transação que será paga
+     *
+     * @throws TransactionDomainException caso o status não seja PENDING
+     */
+    public void checkTransactionStatus(Transaction transaction) {
+        if (transaction.getStatus() != StatusTransactionEnum.PENDING) {
+            throw new TransactionDomainException(TransactionErrorCode.INVALID_PAYMENT_TRANSACTION_STATUS);
+        }
+    }
+
+    /**
+     * Valida se há dinheiro ou limite para pagar a transação agora.
+     *
+     * <p>Regras:
+     * <ul>
+     *     <li>Compras no cartão precisam de limite disponível</li>
+     *     <li>Despesas na conta precisam de saldo</li>
+     *     <li>Receitas não dependem de saldo</li>
+     *     <li>A conferência do cartão atende compras que foram agendadas antes de o agendamento no cartão ser proibido</li>
+     * </ul>
+     *
+     * @param transaction transação que será paga
+     *
+     * @throws TransactionDomainException caso o limite ou o saldo seja insuficiente
+     */
+    public void validateFundsOnPayment(Transaction transaction) {
+        if (transaction.getCreditCardId() != null) {
+            validateCreditCardLimit(transaction.getCreditCardId(), transaction.getAmount());
+        } else {
             validateAccountBalance(transaction.getAmount(), transaction.getAccountId(), transaction.getType());
         }
     }
