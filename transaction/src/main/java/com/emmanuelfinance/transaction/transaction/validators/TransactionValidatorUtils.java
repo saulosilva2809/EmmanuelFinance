@@ -327,6 +327,26 @@ public class TransactionValidatorUtils {
         }
     }
 
+    /**
+     * Valida se uma compra no cartão de crédito está sendo agendada.
+     *
+     * <p>Regras:
+     * <ul>
+     *     <li>Compras no cartão de crédito não podem ser agendadas</li>
+     *     <li>Transações na conta podem ser agendadas</li>
+     * </ul>
+     *
+     * @param creditCardId id do cartão de crédito, nulo quando a transação é na conta
+     * @param scheduled indica se a transação será agendada
+     *
+     * @throws TransactionDomainException caso a transação seja no cartão e esteja agendada
+     */
+    public void validateScheduledCardPurchase(UUID creditCardId, Boolean scheduled) {
+        if (creditCardId != null && Boolean.TRUE.equals(scheduled)) {
+            throw new TransactionDomainException(TransactionErrorCode.CARD_TRANSACTION_CANNOT_BE_SCHEDULED);
+        }
+    }
+
     // ---------------------------------------------------------------- categoria
 
     /**

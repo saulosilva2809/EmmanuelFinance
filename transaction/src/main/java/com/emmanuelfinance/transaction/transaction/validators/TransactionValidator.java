@@ -22,6 +22,7 @@ public class TransactionValidator {
             utils.validateNegativeValue(data.amount());
             utils.validateInstallmentsWithoutCard(data.creditCardId(), data.installmentsCount());
             utils.validateCardTransactionType(data.creditCardId(), data.type());
+            utils.validateScheduledCardPurchase(data.creditCardId(), data.scheduled());
             utils.validateCreditCardLimit(data.creditCardId(), data.amount());
             utils.validateInstallmentsCount(data.installmentsCount());
             // o dono da conta é conferido antes de olhar o saldo dela

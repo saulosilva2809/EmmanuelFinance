@@ -66,6 +66,10 @@ public enum TransactionErrorCode {
             HttpStatus.UNPROCESSABLE_ENTITY,
             "Insufficient limit to restore the transaction."
     ),
+    CARD_TRANSACTION_CANNOT_BE_SCHEDULED(
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            "Credit card transactions cannot be scheduled."
+    ),
 
     // category
     INCOMPATIBLE_CATEGORY_TYPE(

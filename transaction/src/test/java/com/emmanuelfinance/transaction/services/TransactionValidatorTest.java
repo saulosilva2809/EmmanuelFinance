@@ -135,6 +135,19 @@ public class TransactionValidatorTest {
         }
 
         @Test
+        @DisplayName("Não deve permitir agendar uma compra no cartão")
+        void shouldRefuseAScheduledCardPurchase() {
+            CreateTransactionDTO dto = TransactionTestDataBuilder.createDTO(
+                    accountId, categoryId, creditCardId, BigDecimal.TEN, 1, true,
+                    LocalDateTime.now().plusDays(1), TypeTransactionEnum.EXPENSE
+            );
+
+            assertDomainError(TransactionErrorCode.CARD_TRANSACTION_CANNOT_BE_SCHEDULED,
+                    () -> validator.create.validate(dto));
+            verifyNoInteractions(creditCardClient);
+        }
+
+        @Test
         @DisplayName("Deve lançar erro ao parcelar uma transação sem cartão")
         void shouldThrowWhenInstallmentsWithoutCard() {
             CreateTransactionDTO dto = TransactionTestDataBuilder.createDTO(
