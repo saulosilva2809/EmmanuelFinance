@@ -34,6 +34,26 @@ public class TransactionValidatorUtils {
     private final AccountClient accountClient;
     private final CreditCardClient creditCardClient;
 
+    // ---------------------------------------------------------------- transação (geral)
+
+    /**
+     * Verifica o status da transaction antes de alterar.
+     *
+     * <p>Regras:
+     * <ul>
+     *     <li>Transações com o status FAILED não podem ser alteradas</li>
+     * </ul>
+     *
+     * @param transaction a transação a ser verificada
+     *
+     * @throws TransactionDomainException caso o status seja FAILED
+     */
+    public void checkStatusBeforeChanging(Transaction transaction) {
+        if (transaction.getStatus() == StatusTransactionEnum.FAILED) {
+            throw new TransactionDomainException(TransactionErrorCode.FAILED_TRANSACTION_CANNOT_BE_CHANGED);
+        }
+    }
+
     // ---------------------------------------------------------------- valor e parcelas
 
     /**

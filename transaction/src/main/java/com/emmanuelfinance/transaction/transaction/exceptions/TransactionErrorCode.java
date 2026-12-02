@@ -30,6 +30,10 @@ public enum TransactionErrorCode {
             HttpStatus.UNPROCESSABLE_ENTITY,
             "You can only pay transactions that have a pending status."
     ),
+    FAILED_TRANSACTION_CANNOT_BE_CHANGED(
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            "You can't change a transaction with a FAILED status."
+    ),
 
     // schedule
     TRANSACTION_SCHEDULED_IN_THE_PAST(
