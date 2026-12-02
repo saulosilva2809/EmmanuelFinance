@@ -152,6 +152,13 @@ public class TransactionTestDataBuilder {
         );
     }
 
+    public static Transaction failedTransactionEntity(UUID userId, LocalDateTime date) {
+        return transactionEntity(
+                userId, UUID.randomUUID(), UUID.randomUUID(), null, DEFAULT_AMOUNT,
+                StatusTransactionEnum.FAILED, false, date, TypeTransactionEnum.EXPENSE, false
+        );
+    }
+
     /** Aplica o que o mapper faria em {@code toEntity}: copia o DTO para a entidade, sem id/userId/status. */
     public static Transaction entityFromDTO(CreateTransactionDTO dto) {
         Transaction transaction = new Transaction();

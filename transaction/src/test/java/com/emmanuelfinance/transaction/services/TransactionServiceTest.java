@@ -331,6 +331,23 @@ public class TransactionServiceTest {
 
             verifyNoInteractions(transactionMapper, transactionRepository, transactionOutboxEventsService, transactionOutbox);
         }
+
+        @Test
+        @DisplayName("Deve lançar erro ao atualizar uma transação FAILED")
+        void shouldRefuseUpdatingAFailedTransaction() {
+            Transaction transaction = TransactionTestDataBuilder.failedTransactionEntity(userId, LocalDateTime.now());
+
+            UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(
+                    null, null, "Nova descrição", null, null, null
+            );
+
+            when(transactionSelector.getTransactionById(transaction.getId())).thenReturn(transaction);
+
+            assertDomainError(TransactionErrorCode.FAILED_TRANSACTION_CANNOT_BE_CHANGED,
+                    () -> transactionService.update(transaction.getId(), dto));
+
+            verifyNoInteractions(transactionMapper, transactionRepository, transactionOutboxEventsService, transactionOutbox);
+        }
     }
 
     @Nested

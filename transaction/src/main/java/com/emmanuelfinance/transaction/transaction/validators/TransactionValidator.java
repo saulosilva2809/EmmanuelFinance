@@ -37,6 +37,7 @@ public class TransactionValidator {
 
     public class UpdateValidations {
         public void validate(Transaction existing, UpdateTransactionDTO data) {
+            utils.checkStatusBeforeChanging(existing);
             utils.validateNewAmount(existing, data);
             utils.validateNewAccountOwnership(existing, data);
             utils.validateNewCategory(existing, data);

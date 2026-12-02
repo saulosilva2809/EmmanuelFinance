@@ -465,6 +465,20 @@ public class TransactionValidatorTest {
             assertDomainError(TransactionErrorCode.TRANSACTION_SCHEDULED_IN_THE_PAST,
                     () -> validator.update.validate(existing(true), dto));
         }
+
+        @Test
+        @DisplayName("Deve lançar erro quando modificar uma transação FAILED")
+        void shouldRefuseUpdatingAFailedTransaction() {
+            Transaction transaction = existing(false);
+            transaction.setStatus(StatusTransactionEnum.FAILED);
+
+            UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(
+                    null, null, "Nova descrição", null, null, null
+            );
+
+            assertDomainError(TransactionErrorCode.FAILED_TRANSACTION_CANNOT_BE_CHANGED,
+                    () -> validator.update.validate(transaction, dto));
+        }
     }
 
     @Nested
