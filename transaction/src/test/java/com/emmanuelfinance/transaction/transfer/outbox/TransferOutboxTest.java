@@ -1,17 +1,14 @@
 package com.emmanuelfinance.transaction.transfer.outbox;
 
 import com.emmanuelfinance.shared.modules.transaction.transfer.kafka.dto.TransferCreatedEventDTO;
-import com.emmanuelfinance.shared.modules.transaction.transfer.kafka.dto.TransferDeletedAndRestoreEventDTO;
-import com.emmanuelfinance.shared.modules.transaction.transfer.kafka.dto.TransferUpdatedEventDTO;
 import com.emmanuelfinance.transaction.outbox.OutboxEvent;
 import com.emmanuelfinance.transaction.outbox.OutboxEventFactory;
 import com.emmanuelfinance.transaction.outbox.OutboxService;
 import com.emmanuelfinance.transaction.transfer.Transfer;
 import com.emmanuelfinance.transaction.transfer.TransferMapper;
-import com.emmanuelfinance.transaction.transfer.TransferTestData;
-import com.emmanuelfinance.transaction.transfer.kafka.TransferProducer;
-import com.emmanuelfinance.transaction.transfer.query.TransferDocument;
-import com.emmanuelfinance.transaction.transfer.query.TransferProjector;
+import com.emmanuelfinance.transaction.transfer.TransferTestDataBuilder;
+import com.emmanuelfinance.transaction.transfer.outbox.enums.TransferEventOutboxEventType;
+import com.emmanuelfinance.transaction.transfer.outbox.enums.TransferOutboxEventType;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.DisplayName;
@@ -20,71 +17,48 @@ import org.mapstruct.factory.Mappers;
 import org.mockito.ArgumentCaptor;
 
 import java.math.BigDecimal;
-import java.util.List;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
-@DisplayName("Outbox da transferência")
+@DisplayName("TransferOutbox")
 class TransferOutboxTest {
 
     private final ObjectMapper objectMapper = JsonMapper.builder().findAndAddModules().build();
     private final OutboxService outboxService = mock(OutboxService.class);
     private final TransferOutbox transferOutbox = new TransferOutbox(
             outboxService, new OutboxEventFactory(objectMapper), Mappers.getMapper(TransferMapper.class));
-    private final TransferProducer producer = mock(TransferProducer.class);
-    private final TransferProjector projector = mock(TransferProjector.class);
-    private final TransferEventOutboxDispatcher kafka = new TransferEventOutboxDispatcher(objectMapper, producer);
-    private final TransferOutboxDispatcher mongo = new TransferOutboxDispatcher(objectMapper, projector);
 
-    @Test
-    @DisplayName("entrega a foto da transferência ao Mongo, e só ao Mongo")
-    void shouldDeliverTheSnapshotToMongo() throws Exception {
-        Transfer transfer = TransferTestData.paidTransfer();
-        transferOutbox.transferDeleted(transfer);
-        OutboxEvent row = registeredRows(1).get(0);
-
-        assertTrue(mongo.supports(row.getType()));
-        assertFalse(kafka.supports(row.getType()));
-        mongo.dispatch(row);
-
-        ArgumentCaptor<TransferDocument> snapshot = ArgumentCaptor.forClass(TransferDocument.class);
-        verify(projector).project(snapshot.capture());
-        assertEquals(transfer.getId(), snapshot.getValue().getId());
-        assertEquals(transfer.getAmount(), snapshot.getValue().getAmount());
-        assertEquals(transfer.getStatus(), snapshot.getValue().getStatus());
-        assertTrue(snapshot.getValue().isDeleted());
+    private OutboxEvent registeredRow() {
+        ArgumentCaptor<OutboxEvent> row = ArgumentCaptor.forClass(OutboxEvent.class);
+        verify(outboxService).register(row.capture());
+        return row.getValue();
     }
 
     @Test
-    @DisplayName("manda cada aviso (criada, atualizada, excluída, restaurada) para o seu tópico do Kafka")
-    void shouldSendEachEventToItsTopic() throws Exception {
-        UUID id = UUID.randomUUID();
-        TransferCreatedEventDTO created = new TransferCreatedEventDTO(
-                id, UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("10.55"), UUID.randomUUID());
-        TransferUpdatedEventDTO updated = new TransferUpdatedEventDTO(id, UUID.randomUUID(), UUID.randomUUID(),
-                new BigDecimal("1.25"), UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("10.55"), UUID.randomUUID());
-        TransferDeletedAndRestoreEventDTO event = new TransferDeletedAndRestoreEventDTO(
-                id, UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("10.55"), UUID.randomUUID());
+    @DisplayName("Deve registrar a foto da transferência com o tipo e o id dela")
+    void shouldRegisterTheSnapshotRow() {
+        Transfer transfer = TransferTestDataBuilder.paidTransfer();
 
-        transferOutbox.transferCreatedEvent(created);
-        transferOutbox.transferUpdatedEvent(updated);
-        transferOutbox.transferDeletedEvent(event);
-        transferOutbox.transferRestoredEvent(event);
-        for (OutboxEvent row : registeredRows(4)) {
-            kafka.dispatch(row);
-        }
+        transferOutbox.transferChanged(transfer);
+        OutboxEvent row = registeredRow();
 
-        verify(producer).publishTransferCreated(created);
-        verify(producer).publishTransferUpdated(updated);
-        verify(producer).publishTransferDeleted(event);
-        verify(producer).publishTransferRestore(event);
+        assertEquals(TransferOutboxEventType.TRANSFER_CHANGED.name(), row.getType().name());
+        assertEquals(transfer.getId().toString(), row.getAggregateId());
     }
 
-    private List<OutboxEvent> registeredRows(int expected) {
-        ArgumentCaptor<OutboxEvent> rows = ArgumentCaptor.forClass(OutboxEvent.class);
-        verify(outboxService, times(expected)).register(rows.capture());
-        return rows.getAllValues();
+    @Test
+    @DisplayName("Deve registrar o aviso do Kafka com o tipo e o id da transferência")
+    void shouldRegisterTheEventRow() {
+        UUID transferId = UUID.randomUUID();
+
+        transferOutbox.transferCreatedEvent(new TransferCreatedEventDTO(
+                transferId, UUID.randomUUID(), UUID.randomUUID(), BigDecimal.TEN, UUID.randomUUID()));
+        OutboxEvent row = registeredRow();
+
+        assertEquals(TransferEventOutboxEventType.TRANSFER_CREATED.name(), row.getType().name());
+        assertEquals(transferId.toString(), row.getAggregateId());
     }
 }

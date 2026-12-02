@@ -1,8 +1,9 @@
 package com.emmanuelfinance.transaction.transaction;
 
-import com.emmanuelfinance.transaction.TransactionTestDataBuilder;
+import com.emmanuelfinance.transaction.transaction.TransactionTestDataBuilder;
 import com.emmanuelfinance.transaction.transaction.services.scheduler.TransactionExecutionService;
 import com.emmanuelfinance.transaction.transaction.services.scheduler.TransactionSchedulerService;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -21,6 +22,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
+@DisplayName("RecoverScheduledTransactions")
 class RecoverScheduledTransactionsSweepTest {
 
     @Mock
@@ -39,6 +41,7 @@ class RecoverScheduledTransactionsSweepTest {
     private RecoverScheduledTransactions recoverScheduledTransactions;
 
     @Test
+    @DisplayName("Deve continuar varrendo as transações vencidas")
     void shouldKeepSweepingTheOverdueTransactions() {
         recoverScheduledTransactions.recoverPendingTransactions();
 
@@ -47,6 +50,7 @@ class RecoverScheduledTransactionsSweepTest {
     }
 
     @Test
+    @DisplayName("Deve executar as outras quando uma falha")
     void shouldExecuteTheOthersWhenOneFails() {
         Transaction first = TransactionTestDataBuilder.pendingTransactionEntity(UUID.randomUUID(), LocalDateTime.now());
         Transaction second = TransactionTestDataBuilder.pendingTransactionEntity(UUID.randomUUID(), LocalDateTime.now());

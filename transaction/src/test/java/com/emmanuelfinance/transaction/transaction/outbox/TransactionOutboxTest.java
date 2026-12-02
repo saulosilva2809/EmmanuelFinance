@@ -7,7 +7,7 @@ import com.emmanuelfinance.shared.modules.transaction.transaction.kafka.dto.Tran
 import com.emmanuelfinance.shared.modules.transaction.transaction.kafka.dto.TransactionUpdatedEvent;
 import com.emmanuelfinance.transaction.transaction.Transaction;
 import com.emmanuelfinance.transaction.transaction.TransactionMapper;
-import com.emmanuelfinance.transaction.TransactionTestDataBuilder;
+import com.emmanuelfinance.transaction.transaction.TransactionTestDataBuilder;
 import com.emmanuelfinance.transaction.outbox.OutboxEvent;
 import com.emmanuelfinance.transaction.outbox.OutboxEventFactory;
 import com.emmanuelfinance.transaction.outbox.OutboxService;
@@ -17,6 +17,7 @@ import com.emmanuelfinance.transaction.transaction.query.TransactionDocument;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -34,6 +35,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
+@DisplayName("TransactionOutbox")
 class TransactionOutboxTest {
 
     private final ObjectMapper objectMapper = JsonMapper.builder().findAndAddModules().build();
@@ -49,6 +51,7 @@ class TransactionOutboxTest {
     }
 
     @Test
+    @DisplayName("Deve montar a foto com a transação inteira")
     void shouldBuildTheSnapshotWithTheWholeTransaction() throws Exception {
         Transaction transaction = TransactionTestDataBuilder.transactionEntity(UUID.randomUUID());
 
@@ -73,6 +76,7 @@ class TransactionOutboxTest {
     }
 
     @Test
+    @DisplayName("Deve marcar a foto como excluída quando pedido")
     void shouldMarkTheSnapshotAsDeletedWhenAskedTo() throws Exception {
         Transaction transaction = TransactionTestDataBuilder.transactionEntity(UUID.randomUUID());
 
@@ -83,6 +87,7 @@ class TransactionOutboxTest {
     }
 
     @Test
+    @DisplayName("Deve montar a linha do aviso de criada com o aviso como payload")
     void shouldBuildTheCreatedEventRowWithTheEventAsPayload() throws Exception {
         TransactionCreatedEvent event = new TransactionCreatedEvent(
                 UUID.randomUUID(), UUID.randomUUID(), null, UUID.randomUUID(), new BigDecimal("100.00"),
@@ -109,6 +114,7 @@ class TransactionOutboxTest {
     }
 
     @Test
+    @DisplayName("Deve montar a linha do aviso de atualizada")
     void shouldBuildTheUpdatedEventRow() throws Exception {
         TransactionUpdatedEvent event = new TransactionUpdatedEvent(
                 UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
@@ -128,6 +134,7 @@ class TransactionOutboxTest {
     }
 
     @Test
+    @DisplayName("Deve montar as linhas dos avisos de excluída e restaurada")
     void shouldBuildTheDeletedAndRestoredEventRows() {
         TransactionDeletedAndRestoreEvent event = new TransactionDeletedAndRestoreEvent(
                 UUID.randomUUID(), UUID.randomUUID(), null, UUID.randomUUID(), new BigDecimal("100.00"),

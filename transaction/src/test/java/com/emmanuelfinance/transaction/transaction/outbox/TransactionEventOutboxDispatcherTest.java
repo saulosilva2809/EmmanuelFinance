@@ -12,6 +12,7 @@ import com.emmanuelfinance.transaction.transaction.outbox.enums.TransactionEvent
 import com.emmanuelfinance.transaction.transaction.outbox.enums.TransactionOutboxEventType;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -29,6 +30,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
+@DisplayName("TransactionEventOutboxDispatcher")
 class TransactionEventOutboxDispatcherTest {
 
     @Mock
@@ -51,6 +53,7 @@ class TransactionEventOutboxDispatcherTest {
     );
 
     @Test
+    @DisplayName("Deve aceitar todos os avisos do Kafka e mais nada")
     void shouldSupportAllTheKafkaEventsAndNothingElse() {
         for (TransactionEventOutboxEventType type : TransactionEventOutboxEventType.values()) {
             assertTrue(dispatcher.supports(type), type.name());
@@ -60,6 +63,7 @@ class TransactionEventOutboxDispatcherTest {
     }
 
     @Test
+    @DisplayName("Deve publicar o aviso de transação criada")
     void shouldPublishTheCreatedEvent() throws Exception {
         dispatcher.dispatch(row(TransactionEventOutboxEventType.TRANSACTION_CREATED, created));
 
@@ -71,6 +75,7 @@ class TransactionEventOutboxDispatcherTest {
     }
 
     @Test
+    @DisplayName("Deve publicar o pagamento de fatura no tópico próprio")
     void shouldPublishTheInvoicePaymentEventInItsOwnTopic() throws Exception {
         dispatcher.dispatch(row(TransactionEventOutboxEventType.INVOICE_PAYMENT_CREATED, created));
 
@@ -80,6 +85,7 @@ class TransactionEventOutboxDispatcherTest {
     }
 
     @Test
+    @DisplayName("Deve publicar o aviso de transação atualizada")
     void shouldPublishTheUpdatedEvent() throws Exception {
         TransactionUpdatedEvent updated = new TransactionUpdatedEvent(
                 UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
@@ -95,6 +101,7 @@ class TransactionEventOutboxDispatcherTest {
     }
 
     @Test
+    @DisplayName("Deve publicar os avisos de excluída e restaurada, cada um no seu tópico")
     void shouldPublishTheDeletedAndRestoredEventsEachInItsTopic() throws Exception {
         dispatcher.dispatch(row(TransactionEventOutboxEventType.TRANSACTION_DELETED, deleted));
         dispatcher.dispatch(row(TransactionEventOutboxEventType.TRANSACTION_RESTORED, deleted));
@@ -106,6 +113,7 @@ class TransactionEventOutboxDispatcherTest {
     }
 
     @Test
+    @DisplayName("Deve deixar a falha do Kafka subir, para a linha continuar pendente")
     void shouldLetTheFailureOfKafkaGoUpSoTheRowStaysPending() {
         doThrow(new IllegalStateException("kafka fora do ar")).when(transactionProducer).publishTransactionCreated(any());
 

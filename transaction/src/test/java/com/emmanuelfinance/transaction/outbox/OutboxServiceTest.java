@@ -3,6 +3,7 @@ package com.emmanuelfinance.transaction.outbox;
 import com.emmanuelfinance.shared.outbox.dtos.OutboxEventSavedDTO;
 import com.emmanuelfinance.transaction.transaction.outbox.enums.TransactionOutboxEventType;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
@@ -20,6 +21,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
 
 @ExtendWith(MockitoExtension.class)
+@DisplayName("OutboxService")
 class OutboxServiceTest {
 
     @Mock
@@ -34,6 +36,7 @@ class OutboxServiceTest {
     private final OutboxEventFactory outboxEventFactory = new OutboxEventFactory(new JsonMapper());
 
     @Test
+    @DisplayName("Deve gravar a linha e depois acordar o relay")
     void shouldSaveTheRowAndThenWakeTheRelay() {
         OutboxEvent row = outboxEventFactory.create(
                 TransactionOutboxEventType.TRANSACTION_CHANGED, UUID.randomUUID(), Map.of("campo", "valor"));
@@ -46,6 +49,7 @@ class OutboxServiceTest {
     }
 
     @Test
+    @DisplayName("Deve montar a linha a partir do payload")
     void shouldBuildTheRowFromThePayload() {
         UUID id = UUID.randomUUID();
 

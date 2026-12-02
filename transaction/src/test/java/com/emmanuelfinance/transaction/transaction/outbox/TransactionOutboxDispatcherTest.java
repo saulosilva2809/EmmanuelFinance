@@ -10,6 +10,7 @@ import com.emmanuelfinance.transaction.transaction.query.TransactionDocument;
 import com.emmanuelfinance.transaction.transaction.query.TransactionProjector;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -28,6 +29,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
+@DisplayName("TransactionOutboxDispatcher")
 class TransactionOutboxDispatcherTest {
 
     @Mock
@@ -40,17 +42,20 @@ class TransactionOutboxDispatcherTest {
     private TransactionOutboxDispatcher dispatcher;
 
     @Test
+    @DisplayName("Deve aceitar só o tipo da foto da transação")
     void shouldSupportOnlyTheTransactionChangedType() {
         assertTrue(dispatcher.supports(TransactionOutboxEventType.TRANSACTION_CHANGED));
         assertFalse(dispatcher.supports(TransactionEventOutboxEventType.TRANSACTION_CREATED));
     }
 
     @Test
+    @DisplayName("Deve reconhecer o tipo que volta do banco como texto")
     void shouldRecognizeTheTypeReadBackFromTheDatabase() {
         assertTrue(dispatcher.supports(row(newSnapshot()).getType()));
     }
 
     @Test
+    @DisplayName("Deve aplicar a foto no Mongo")
     void shouldApplyTheSnapshotInMongo() throws Exception {
         TransactionDocument snapshot = newSnapshot();
 
@@ -65,6 +70,7 @@ class TransactionOutboxDispatcherTest {
     }
 
     @Test
+    @DisplayName("Deve deixar a falha do Mongo subir, para a linha continuar pendente")
     void shouldLetTheFailureOfMongoGoUpSoTheRowStaysPending() {
         doThrow(new IllegalStateException("mongo fora do ar")).when(transactionProjector).project(any());
 
