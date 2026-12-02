@@ -1,6 +1,6 @@
 package com.emmanuelfinance.transaction.transaction;
 
-import com.emmanuelfinance.transaction.TransactionTestDataBuilder;
+import com.emmanuelfinance.transaction.transaction.TransactionTestDataBuilder;
 import com.emmanuelfinance.transaction.transaction.services.scheduler.TransactionExecutionService;
 import com.emmanuelfinance.transaction.transaction.services.scheduler.TransactionSchedulerService;
 import org.junit.jupiter.api.Test;

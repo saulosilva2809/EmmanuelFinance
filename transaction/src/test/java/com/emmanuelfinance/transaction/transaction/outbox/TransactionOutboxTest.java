@@ -7,7 +7,7 @@ import com.emmanuelfinance.shared.modules.transaction.transaction.kafka.dto.Tran
 import com.emmanuelfinance.shared.modules.transaction.transaction.kafka.dto.TransactionUpdatedEvent;
 import com.emmanuelfinance.transaction.transaction.Transaction;
 import com.emmanuelfinance.transaction.transaction.TransactionMapper;
-import com.emmanuelfinance.transaction.TransactionTestDataBuilder;
+import com.emmanuelfinance.transaction.transaction.TransactionTestDataBuilder;
 import com.emmanuelfinance.transaction.outbox.OutboxEvent;
 import com.emmanuelfinance.transaction.outbox.OutboxEventFactory;
 import com.emmanuelfinance.transaction.outbox.OutboxService;
