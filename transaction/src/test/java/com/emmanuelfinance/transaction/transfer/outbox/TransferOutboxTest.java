@@ -14,6 +14,7 @@ import com.emmanuelfinance.transaction.transfer.query.TransferDocument;
 import com.emmanuelfinance.transaction.transfer.query.TransferProjector;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 import org.mockito.ArgumentCaptor;
@@ -25,6 +26,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+@DisplayName("Outbox da transferência")
 class TransferOutboxTest {
 
     private final ObjectMapper objectMapper = JsonMapper.builder().findAndAddModules().build();
@@ -37,6 +39,7 @@ class TransferOutboxTest {
     private final TransferOutboxDispatcher mongo = new TransferOutboxDispatcher(objectMapper, projector);
 
     @Test
+    @DisplayName("entrega a foto da transferência ao Mongo, e só ao Mongo")
     void shouldDeliverTheSnapshotToMongo() throws Exception {
         Transfer transfer = TransferTestData.paidTransfer();
         transferOutbox.transferDeleted(transfer);
@@ -55,6 +58,7 @@ class TransferOutboxTest {
     }
 
     @Test
+    @DisplayName("manda cada aviso (criada, atualizada, excluída, restaurada) para o seu tópico do Kafka")
     void shouldSendEachEventToItsTopic() throws Exception {
         UUID id = UUID.randomUUID();
         TransferCreatedEventDTO created = new TransferCreatedEventDTO(

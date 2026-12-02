@@ -7,6 +7,8 @@ import com.emmanuelfinance.transaction.transaction.kafka.TransactionProducer;
 import com.emmanuelfinance.transaction.transfer.dtos.TransferFiltersDTO;
 import com.emmanuelfinance.transaction.transfer.kafka.TransferProducer;
 import com.emmanuelfinance.transaction.transfer.query.TransferSpecification;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -27,6 +29,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
+@DisplayName("Entrega de transferências (Kafka e consulta)")
 class TransferDeliveryTest {
 
     @Mock
@@ -40,43 +43,62 @@ class TransferDeliveryTest {
                 .thenReturn(CompletableFuture.completedFuture(mock(SendResult.class)));
     }
 
-    @Test
-    void shouldPublishTheTransferUsingItsIdAsKey() {
-        confirmKafka();
+    @Nested
+    @DisplayName("TransferProducer")
+    class Producer {
 
-        new TransferProducer(kafkaTemplate).publishTransferCreated(event);
+        @Test
+        @DisplayName("publica a transferência usando o id dela como chave")
+        void shouldPublishTheTransferUsingItsIdAsKey() {
+            confirmKafka();
 
-        verify(kafkaTemplate).send("transfer-created-topic", event.transferId().toString(), event);
+            new TransferProducer(kafkaTemplate).publishTransferCreated(event);
+
+            verify(kafkaTemplate).send("transfer-created-topic", event.transferId().toString(), event);
+        }
+
+        @Test
+        @DisplayName("lança erro quando o Kafka não confirma, para o outbox manter a linha")
+        void shouldThrowWhenKafkaDoesNotConfirmSoTheOutboxKeepsTheRow() {
+            when(kafkaTemplate.send(anyString(), anyString(), any()))
+                    .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("kafka fora do ar")));
+
+            assertThrows(CompletionException.class,
+                    () -> new TransferProducer(kafkaTemplate).publishTransferCreated(event));
+        }
     }
 
-    @Test
-    void shouldThrowWhenKafkaDoesNotConfirmSoTheOutboxKeepsTheRow() {
-        when(kafkaTemplate.send(anyString(), anyString(), any()))
-                .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("kafka fora do ar")));
+    @Nested
+    @DisplayName("TransactionProducer (pagamento de fatura)")
+    class InvoicePayment {
 
-        assertThrows(CompletionException.class,
-                () -> new TransferProducer(kafkaTemplate).publishTransferCreated(event));
+        @Test
+        @DisplayName("pede ao cartão para desfazer um pagamento que não pôde ser registrado")
+        void shouldAskTheCardToRevertAnInvoicePaymentThatCouldNotBeRecorded() {
+            InvoicePaymentDTO payment = new InvoicePaymentDTO(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                    "Cartão", UUID.randomUUID(), 10, 2026, BigDecimal.TEN, UUID.randomUUID());
+            confirmKafka();
+
+            new TransactionProducer(kafkaTemplate).onFailure("created-invoice-payment-topic", payment);
+
+            verify(kafkaTemplate).send("invoice-payment-failed-topic", payment.invoiceId().toString(),
+                    new InvoicePaymentFailedEvent(
+                            payment.paymentId(), payment.creditCardId(), payment.invoiceId(), payment.totalPaid()));
+        }
     }
 
-    @Test
-    void shouldAskTheCardToRevertAnInvoicePaymentThatCouldNotBeRecorded() {
-        InvoicePaymentDTO payment = new InvoicePaymentDTO(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
-                "Cartão", UUID.randomUUID(), 10, 2026, BigDecimal.TEN, UUID.randomUUID());
-        confirmKafka();
+    @Nested
+    @DisplayName("TransferSpecification")
+    class Filter {
 
-        new TransactionProducer(kafkaTemplate).onFailure("created-invoice-payment-topic", payment);
+        @Test
+        @DisplayName("filtra pelo dia inteiro da data informada")
+        void shouldFilterByTheWholeDay() {
+            String query = TransferSpecification.withFilter(new TransferFiltersDTO(
+                    null, null, null, null, LocalDateTime.of(2026, 10, 5, 15, 30)), UUID.randomUUID(), false)
+                    .toString();
 
-        verify(kafkaTemplate).send("invoice-payment-failed-topic", payment.invoiceId().toString(),
-                new InvoicePaymentFailedEvent(
-                        payment.paymentId(), payment.creditCardId(), payment.invoiceId(), payment.totalPaid()));
-    }
-
-    @Test
-    void shouldFilterByTheWholeDay() {
-        String query = TransferSpecification.withFilter(new TransferFiltersDTO(
-                null, null, null, null, LocalDateTime.of(2026, 10, 5, 15, 30)), UUID.randomUUID(), false)
-                .toString();
-
-        assertTrue(query.contains("createdAt"));
+            assertTrue(query.contains("createdAt"));
+        }
     }
 }

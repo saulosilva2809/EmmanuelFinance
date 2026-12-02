@@ -1,25 +1,42 @@
 package com.emmanuelfinance.transaction.transfer;
 
+import com.emmanuelfinance.shared.enums.BanksEnum;
+import com.emmanuelfinance.shared.modules.account.AccountClient;
+import com.emmanuelfinance.shared.modules.account.AccountOwnershipValidator;
+import com.emmanuelfinance.shared.modules.account.dto.AccountSummaryInternalDTO;
 import com.emmanuelfinance.shared.modules.transaction.transaction.enums.StatusTransactionEnum;
 import com.emmanuelfinance.shared.security.SecurityUtils;
 import com.emmanuelfinance.transaction.transaction.dtos.IdempotencyDataDTO;
-import com.emmanuelfinance.transaction.transfer.outbox.TransferOutbox;
+import com.emmanuelfinance.transaction.transaction.exceptions.TransactionDomainException;
+import com.emmanuelfinance.transaction.transaction.exceptions.TransactionErrorCode;
 import com.emmanuelfinance.transaction.transaction.services.IdempotencyService;
 import com.emmanuelfinance.transaction.transfer.dtos.CreateTransferDTO;
 import com.emmanuelfinance.transaction.transfer.dtos.UpdateTransferDTO;
 import com.emmanuelfinance.transaction.transfer.exceptions.TransferDomainException;
 import com.emmanuelfinance.transaction.transfer.exceptions.TransferErrorCode;
+import com.emmanuelfinance.transaction.transfer.outbox.TransferOutbox;
 import com.emmanuelfinance.transaction.transfer.services.TransferEventsService;
 import com.emmanuelfinance.transaction.transfer.services.TransferService;
 import com.emmanuelfinance.transaction.transfer.services.TransferValidatorService;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mapstruct.factory.Mappers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.support.EncodedResource;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -27,7 +44,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
+@DisplayName("TransferService")
 class TransferServiceTest {
+
+    private static final String IDEMPOTENCY_KEY = "chave";
 
     @Mock
     private TransferRepository transferRepository;
@@ -48,10 +68,13 @@ class TransferServiceTest {
     private TransferOutbox transferOutbox;
 
     @Mock
-    private com.emmanuelfinance.shared.modules.account.AccountOwnershipValidator accountOwnershipValidator;
+    private TransferMapper transferMapper;
 
     @Mock
-    private com.emmanuelfinance.shared.modules.account.AccountClient accountClient;
+    private AccountOwnershipValidator accountOwnershipValidator;
+
+    @Mock
+    private AccountClient accountClient;
 
     private TransferService transferService;
 
@@ -60,114 +83,235 @@ class TransferServiceTest {
         // as regras são testadas à parte; aqui o validator de verdade só precisa deixar passar ou barrar
         TransferValidatorService validator = new TransferValidatorService(accountOwnershipValidator, accountClient);
         transferService = new TransferService(transferRepository, securityUtils, validator, idempotencyService,
-                Mappers.getMapper(TransferMapper.class), transferEventsService, transferSelector, transferOutbox);
+                transferMapper, transferEventsService, transferSelector, transferOutbox);
     }
 
     private void stubBalance(UUID accountId, String balance) {
-        when(accountClient.getAccountSummaryInternal(accountId)).thenReturn(
-                new com.emmanuelfinance.shared.modules.account.dto.AccountSummaryInternalDTO(
-                        accountId, "Conta", com.emmanuelfinance.shared.enums.BanksEnum.C6_BANK,
-                        new BigDecimal(balance), false));
+        when(accountClient.getAccountSummaryInternal(accountId)).thenReturn(new AccountSummaryInternalDTO(
+                accountId, "Conta", BanksEnum.C6_BANK, new BigDecimal(balance), false));
     }
 
-    @Test
-    void shouldCreateAPaidTransferAndRegisterTheOutboxEvents() {
-        UUID userId = UUID.randomUUID();
-        CreateTransferDTO data = new CreateTransferDTO(
-                UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("50.00"), "Reserva");
-        when(securityUtils.getCurrentUserId()).thenReturn(userId);
-        stubBalance(data.sourceAccountId(), "100.00");
-        when(idempotencyService.generateKey(any(IdempotencyDataDTO.class))).thenReturn("chave");
-        when(transferRepository.save(any(Transfer.class))).thenAnswer(invocation -> invocation.getArgument(0));
-
-        // o mapper de verdade consultaria o resumo das contas, que aqui não importa
-        TransferMapper mapper = mock(TransferMapper.class);
-        when(mapper.toEntity(data)).thenReturn(Mappers.getMapper(TransferMapper.class).toEntity(data));
-        TransferService service = new TransferService(transferRepository, securityUtils,
-                new TransferValidatorService(accountOwnershipValidator, accountClient), idempotencyService, mapper,
-                transferEventsService, transferSelector, transferOutbox);
-
-        service.create(data);
-
-        verify(idempotencyService).validateAndLock("chave");
-        verify(transferRepository).save(argThat(transfer -> transfer.getStatus() == StatusTransactionEnum.PAID
-                && userId.equals(transfer.getUserId()) && "chave".equals(transfer.getIdempotencyKey())));
-        verify(transferOutbox).transferChanged(any(Transfer.class));
-        verify(transferEventsService).publishCreatedIfPaid(any(Transfer.class));
+    private CreateTransferDTO createData(String amount) {
+        return new CreateTransferDTO(UUID.randomUUID(), UUID.randomUUID(), new BigDecimal(amount), "Reserva");
     }
 
-    @Test
-    void shouldNotSaveWhenTheSourceHasNoBalance() {
-        CreateTransferDTO data = new CreateTransferDTO(
-                UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("50.00"), null);
-        when(securityUtils.getCurrentUserId()).thenReturn(UUID.randomUUID());
-        stubBalance(data.sourceAccountId(), "10.00");
-
-        assertThrows(TransferDomainException.class, () -> transferService.create(data));
-
-        verifyNoInteractions(transferRepository, transferOutbox, transferEventsService);
+    // o mapper de verdade monta a entidade; o resto do mapeamento não importa para estes testes
+    private void mapToEntity(CreateTransferDTO data) {
+        when(transferMapper.toEntity(data)).thenReturn(Mappers.getMapper(TransferMapper.class).toEntity(data));
     }
 
-    @Test
-    void shouldRegisterTheOldValuesWhenUpdating() {
-        Transfer transfer = TransferTestData.paidTransfer();
-        UUID source = transfer.getSourceAccountId();
-        UUID destination = transfer.getDestinationAccountId();
-        TransferMapper mapper = mock(TransferMapper.class);
-        TransferService service = new TransferService(transferRepository, securityUtils,
-                new TransferValidatorService(accountOwnershipValidator, accountClient), idempotencyService, mapper,
-                transferEventsService, transferSelector, transferOutbox);
-        UpdateTransferDTO data = new UpdateTransferDTO(null, null, new BigDecimal("150.00"), null);
-        when(transferSelector.getTransferById(transfer.getId())).thenReturn(transfer);
-        stubBalance(source, "50.00");
-        doAnswer(invocation -> {
-            transfer.setAmount(data.amount());
-            return null;
-        }).when(mapper).updateEntityFromDTO(data, transfer);
-        when(transferRepository.saveAndFlush(transfer)).thenReturn(transfer);
+    @Nested
+    @DisplayName("create")
+    class Create {
 
-        service.update(transfer.getId(), data);
+        @Test
+        @DisplayName("grava a transferência como paga e registra os avisos do outbox")
+        void shouldCreateAPaidTransferAndRegisterTheOutboxEvents() {
+            UUID userId = UUID.randomUUID();
+            CreateTransferDTO data = createData("50.00");
+            when(securityUtils.getCurrentUserId()).thenReturn(userId);
+            stubBalance(data.sourceAccountId(), "100.00");
+            when(idempotencyService.generateKey(any(IdempotencyDataDTO.class))).thenReturn(IDEMPOTENCY_KEY);
+            when(transferRepository.save(any(Transfer.class))).thenAnswer(invocation -> invocation.getArgument(0));
+            mapToEntity(data);
 
-        verify(transferOutbox).transferChanged(transfer);
-        verify(transferEventsService).publishUpdatedIfPaid(transfer, source, destination, new BigDecimal("100.00"));
+            transferService.create(data);
+
+            verify(idempotencyService).validateAndLock(IDEMPOTENCY_KEY);
+            verify(transferRepository).save(argThat(transfer -> transfer.getStatus() == StatusTransactionEnum.PAID
+                    && userId.equals(transfer.getUserId()) && IDEMPOTENCY_KEY.equals(transfer.getIdempotencyKey())));
+            verify(transferOutbox).transferChanged(any(Transfer.class));
+            verify(transferEventsService).publishCreatedIfPaid(any(Transfer.class));
+        }
+
+        @Test
+        @DisplayName("não grava nada quando a conta de origem não tem saldo")
+        void shouldNotSaveWhenTheSourceHasNoBalance() {
+            CreateTransferDTO data = createData("50.00");
+            when(securityUtils.getCurrentUserId()).thenReturn(UUID.randomUUID());
+            stubBalance(data.sourceAccountId(), "10.00");
+
+            assertThrows(TransferDomainException.class, () -> transferService.create(data));
+
+            verifyNoInteractions(transferRepository, transferOutbox, transferEventsService);
+        }
+
+        // EF-14: a chave de idempotência só trava por 2 minutos, depois disso o mesmo pedido é uma nova transferência
+        @Nested
+        @DisplayName("transferência repetida (EF-14)")
+        class RepeatedTransfer {
+
+            @Test
+            @DisplayName("é recusada enquanto a trava de 2 minutos está ativa e nada é gravado")
+            void shouldRefuseAnIdenticalTransferInsideTheTwoMinutesWindow() {
+                CreateTransferDTO data = createData("50.00");
+                when(securityUtils.getCurrentUserId()).thenReturn(UUID.randomUUID());
+                stubBalance(data.sourceAccountId(), "100.00");
+                when(idempotencyService.generateKey(any(IdempotencyDataDTO.class))).thenReturn(IDEMPOTENCY_KEY);
+                doThrow(new TransactionDomainException(TransactionErrorCode.TRANSACTION_ALREADY_EXISTS))
+                        .when(idempotencyService).validateAndLock(IDEMPOTENCY_KEY);
+
+                TransactionDomainException exception = assertThrows(TransactionDomainException.class,
+                        () -> transferService.create(data));
+
+                assertEquals(TransactionErrorCode.TRANSACTION_ALREADY_EXISTS.getMessage(), exception.getMessage());
+                verifyNoInteractions(transferRepository, transferOutbox, transferEventsService);
+            }
+
+            @Test
+            @DisplayName("é aceita depois que a trava expira, mesmo com a mesma chave já gravada")
+            void shouldAcceptAnIdenticalTransferAfterTheLockExpires() {
+                CreateTransferDTO data = createData("50.00");
+                when(securityUtils.getCurrentUserId()).thenReturn(UUID.randomUUID());
+                stubBalance(data.sourceAccountId(), "100.00");
+                when(idempotencyService.generateKey(any(IdempotencyDataDTO.class))).thenReturn(IDEMPOTENCY_KEY);
+                when(transferRepository.save(any(Transfer.class))).thenAnswer(invocation -> invocation.getArgument(0));
+                mapToEntity(data);
+
+                // a trava não lança na segunda vez porque o redis já a apagou
+                transferService.create(data);
+                transferService.create(data);
+
+                verify(idempotencyService, times(2)).validateAndLock(IDEMPOTENCY_KEY);
+                verify(transferRepository, times(2)).save(argThat(transfer ->
+                        IDEMPOTENCY_KEY.equals(transfer.getIdempotencyKey())));
+                verify(transferEventsService, times(2)).publishCreatedIfPaid(any(Transfer.class));
+            }
+        }
     }
 
-    @Test
-    void shouldDeleteAndRegisterTheDeletion() {
-        Transfer transfer = TransferTestData.paidTransfer();
-        when(transferSelector.getTransferById(transfer.getId())).thenReturn(transfer);
-        stubBalance(transfer.getDestinationAccountId(), "100.00");
+    // EF-14: roda as migrations de verdade num h2 limpo, porque os outros testes deixam o hibernate criar a tabela
+    // e por isso nunca enxergariam o índice único criado na V8
+    @Nested
+    @DisplayName("migrations da chave de idempotência (EF-14)")
+    class IdempotencyKeyMigration {
 
-        transferService.delete(transfer.getId());
+        private Connection connection;
 
-        verify(transferRepository).delete(transfer);
-        verify(transferOutbox).transferDeleted(transfer);
-        verify(transferEventsService).publishDeletedIfPaid(transfer);
+        @BeforeEach
+        void createEmptyDatabase() throws SQLException {
+            // um banco por teste, para um não enxergar a tabela do outro
+            connection = DriverManager.getConnection(
+                    "jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE");
+        }
+
+        @AfterEach
+        void closeDatabase() throws SQLException {
+            connection.close();
+        }
+
+        private void migrate(String... files) {
+            for (String file : files) {
+                ScriptUtils.executeSqlScript(connection,
+                        new EncodedResource(new ClassPathResource("db/migration/" + file), StandardCharsets.UTF_8));
+            }
+        }
+
+        private void insertTransferWithTheSameKey() throws SQLException {
+            try (PreparedStatement insert = connection.prepareStatement(
+                    "INSERT INTO transfer (id, user_id, idempotency_key, amount, created_at) "
+                            + "VALUES (?, ?, ?, 50.00, CURRENT_TIMESTAMP)")) {
+                insert.setObject(1, UUID.randomUUID());
+                insert.setObject(2, UUID.randomUUID());
+                insert.setString(3, IDEMPOTENCY_KEY);
+                insert.executeUpdate();
+            }
+        }
+
+        @Test
+        @DisplayName("só com a V8, o índice único recusa uma segunda transferência com a mesma chave, para sempre")
+        void shouldRefuseTheSameKeyTwiceBeforeTheFix() throws SQLException {
+            migrate("V8__create_transfer_entity.sql");
+            insertTransferWithTheSameKey();
+
+            assertThrows(SQLException.class, this::insertTransferWithTheSameKey);
+        }
+
+        @Test
+        @DisplayName("com a V8 e a V11, aceita uma transferência igual depois da janela de 2 minutos")
+        void shouldAcceptTheSameKeyAfterTheFix() throws SQLException {
+            migrate("V8__create_transfer_entity.sql", "V11__remove_uk_transfer_idempotency_key.sql");
+            insertTransferWithTheSameKey();
+
+            assertDoesNotThrow(this::insertTransferWithTheSameKey);
+        }
     }
 
-    @Test
-    void shouldRestoreADeletedTransfer() {
-        Transfer transfer = TransferTestData.paidTransfer();
-        transfer.setDeleted(true);
-        when(transferSelector.getTransferByIdIncludingDeleted(transfer.getId())).thenReturn(transfer);
-        stubBalance(transfer.getSourceAccountId(), "100.00");
+    @Nested
+    @DisplayName("update")
+    class Update {
 
-        transferService.restore(transfer.getId());
+        @Test
+        @DisplayName("guarda os valores antigos no aviso de atualização")
+        void shouldRegisterTheOldValuesWhenUpdating() {
+            Transfer transfer = TransferTestData.paidTransfer();
+            UUID source = transfer.getSourceAccountId();
+            UUID destination = transfer.getDestinationAccountId();
+            UpdateTransferDTO data = new UpdateTransferDTO(null, null, new BigDecimal("150.00"), null);
+            when(transferSelector.getTransferById(transfer.getId())).thenReturn(transfer);
+            stubBalance(source, "50.00");
+            doAnswer(invocation -> {
+                transfer.setAmount(data.amount());
+                return null;
+            }).when(transferMapper).updateEntityFromDTO(data, transfer);
+            when(transferRepository.saveAndFlush(transfer)).thenReturn(transfer);
 
-        assertFalse(transfer.isDeleted());
-        verify(transferOutbox).transferChanged(transfer);
-        verify(transferEventsService).publishRestoredIfPaid(transfer);
+            transferService.update(transfer.getId(), data);
+
+            verify(transferOutbox).transferChanged(transfer);
+            verify(transferEventsService).publishUpdatedIfPaid(transfer, source, destination, new BigDecimal("100.00"));
+        }
     }
 
-    @Test
-    void shouldNotRestoreAnActiveTransfer() {
-        Transfer transfer = TransferTestData.paidTransfer();
-        when(transferSelector.getTransferByIdIncludingDeleted(transfer.getId())).thenReturn(transfer);
+    @Nested
+    @DisplayName("delete")
+    class Delete {
 
-        TransferDomainException exception = assertThrows(TransferDomainException.class,
-                () -> transferService.restore(transfer.getId()));
+        @Test
+        @DisplayName("exclui a transferência e registra a exclusão")
+        void shouldDeleteAndRegisterTheDeletion() {
+            Transfer transfer = TransferTestData.paidTransfer();
+            when(transferSelector.getTransferById(transfer.getId())).thenReturn(transfer);
+            stubBalance(transfer.getDestinationAccountId(), "100.00");
 
-        assertEquals(TransferErrorCode.RESTORE_TRANSFER_NOT_DELETED.getMessage(), exception.getMessage());
-        verifyNoInteractions(transferRepository, transferOutbox);
+            transferService.delete(transfer.getId());
+
+            verify(transferRepository).delete(transfer);
+            verify(transferOutbox).transferDeleted(transfer);
+            verify(transferEventsService).publishDeletedIfPaid(transfer);
+        }
+    }
+
+    @Nested
+    @DisplayName("restore")
+    class Restore {
+
+        @Test
+        @DisplayName("restaura uma transferência excluída e registra a restauração")
+        void shouldRestoreADeletedTransfer() {
+            Transfer transfer = TransferTestData.paidTransfer();
+            transfer.setDeleted(true);
+            when(transferSelector.getTransferByIdIncludingDeleted(transfer.getId())).thenReturn(transfer);
+            stubBalance(transfer.getSourceAccountId(), "100.00");
+
+            transferService.restore(transfer.getId());
+
+            assertFalse(transfer.isDeleted());
+            verify(transferOutbox).transferChanged(transfer);
+            verify(transferEventsService).publishRestoredIfPaid(transfer);
+        }
+
+        @Test
+        @DisplayName("recusa restaurar uma transferência que não está excluída")
+        void shouldNotRestoreAnActiveTransfer() {
+            Transfer transfer = TransferTestData.paidTransfer();
+            when(transferSelector.getTransferByIdIncludingDeleted(transfer.getId())).thenReturn(transfer);
+
+            TransferDomainException exception = assertThrows(TransferDomainException.class,
+                    () -> transferService.restore(transfer.getId()));
+
+            assertEquals(TransferErrorCode.RESTORE_TRANSFER_NOT_DELETED.getMessage(), exception.getMessage());
+            verifyNoInteractions(transferRepository, transferOutbox);
+        }
     }
 }

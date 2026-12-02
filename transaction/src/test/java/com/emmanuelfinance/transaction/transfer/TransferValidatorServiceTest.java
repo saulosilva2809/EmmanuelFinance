@@ -11,9 +11,13 @@ import com.emmanuelfinance.transaction.transfer.dtos.UpdateTransferDTO;
 import com.emmanuelfinance.transaction.transfer.exceptions.TransferDomainException;
 import com.emmanuelfinance.transaction.transfer.exceptions.TransferErrorCode;
 import com.emmanuelfinance.transaction.transfer.services.TransferValidatorService;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -25,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
+@DisplayName("TransferValidatorService")
 class TransferValidatorServiceTest {
 
     @Mock
@@ -36,6 +41,7 @@ class TransferValidatorServiceTest {
     @InjectMocks
     private TransferValidatorService validator;
 
+    // uma transferência paga de 100.00, usada como a "transferência que já existe"
     private final Transfer transfer = TransferTestData.paidTransfer();
 
     private void stubBalance(UUID accountId, String balance) {
@@ -55,76 +61,107 @@ class TransferValidatorServiceTest {
         assertEquals(expected.getMessage(), assertThrows(TransferDomainException.class, executable).getMessage());
     }
 
-    @Test
-    void shouldRefuseZeroAndNegativeAmounts() {
-        for (String amount : new String[]{"0", "-1"}) {
+    @Nested
+    @DisplayName("create")
+    class Create {
+
+        @ParameterizedTest(name = "valor {0}")
+        @ValueSource(strings = {"0", "-1"})
+        @DisplayName("recusa valor zero ou negativo sem consultar a conta")
+        void shouldRefuseZeroAndNegativeAmounts(String amount) {
             assertError(TransferErrorCode.VALUE_MUST_BE_POSITIVE,
                     () -> validator.create.validate(create(UUID.randomUUID(), UUID.randomUUID(), amount)));
+
+            verifyNoInteractions(accountClient);
         }
-        verifyNoInteractions(accountClient);
+
+        @Test
+        @DisplayName("recusa transferir para a mesma conta")
+        void shouldRefuseTheSameAccount() {
+            UUID account = UUID.randomUUID();
+
+            assertError(TransferErrorCode.SAME_ACCOUNTS,
+                    () -> validator.create.validate(create(account, account, "10")));
+        }
+
+        @Test
+        @DisplayName("confere o dono da conta antes de olhar o saldo")
+        void shouldCheckTheOwnershipBeforeTheBalance() {
+            CreateTransferDTO data = create(UUID.randomUUID(), UUID.randomUUID(), "10");
+            doThrow(new AccountNotFound()).when(accountOwnershipValidator).validate(data.sourceAccountId());
+
+            assertThrows(AccountNotFound.class, () -> validator.create.validate(data));
+
+            verifyNoInteractions(accountClient);
+        }
+
+        @Test
+        @DisplayName("recusa quando o saldo da origem não cobre o valor")
+        void shouldRefuseWhenTheBalanceIsNotEnough() {
+            CreateTransferDTO data = create(UUID.randomUUID(), UUID.randomUUID(), "10.01");
+            stubBalance(data.sourceAccountId(), "10.00");
+
+            assertError(TransferErrorCode.INSUFFICIENT_BALANCE, () -> validator.create.validate(data));
+        }
     }
 
-    @Test
-    void shouldRefuseTheSameAccount() {
-        UUID account = UUID.randomUUID();
+    @Nested
+    @DisplayName("update")
+    class Update {
 
-        assertError(TransferErrorCode.SAME_ACCOUNTS, () -> validator.create.validate(create(account, account, "10")));
+        @Test
+        @DisplayName("exige saldo só para a diferença do novo valor")
+        void shouldNeedBalanceOnlyForTheDifferenceOnUpdate() {
+            stubBalance(transfer.getSourceAccountId(), "10.00");
+
+            // de 100 para 110 faltam 10, que é exatamente o saldo; com 110.01 falta um centavo
+            assertDoesNotThrow(() -> validator.update.validate(transfer, newAmount("110.00")));
+            assertError(TransferErrorCode.INSUFFICIENT_BALANCE,
+                    () -> validator.update.validate(transfer, newAmount("110.01")));
+        }
+
+        @Test
+        @DisplayName("não consulta saldo nem dono quando só a descrição muda")
+        void shouldNotAskTheBalanceWhenOnlyTheDescriptionChanges() {
+            validator.update.validate(transfer, new UpdateTransferDTO(null, null, null, "Outra"));
+
+            verifyNoInteractions(accountClient, accountOwnershipValidator);
+        }
+
+        @Test
+        @DisplayName("recusa alterar uma transferência que falhou")
+        void shouldRefuseChangingAFailedTransfer() {
+            transfer.setStatus(StatusTransactionEnum.FAILED);
+
+            assertError(TransferErrorCode.FAILED_TRANSFER_CANNOT_BE_CHANGED,
+                    () -> validator.update.validate(transfer, newAmount("1")));
+        }
     }
 
-    @Test
-    void shouldCheckTheOwnershipBeforeTheBalance() {
-        CreateTransferDTO data = create(UUID.randomUUID(), UUID.randomUUID(), "10");
-        doThrow(new AccountNotFound()).when(accountOwnershipValidator).validate(data.sourceAccountId());
+    @Nested
+    @DisplayName("delete")
+    class Delete {
 
-        assertThrows(AccountNotFound.class, () -> validator.create.validate(data));
+        @Test
+        @DisplayName("exige saldo na conta de destino para devolver o valor")
+        void shouldNeedBalanceInTheDestinationToDelete() {
+            stubBalance(transfer.getDestinationAccountId(), "99.99");
 
-        verifyNoInteractions(accountClient);
+            assertError(TransferErrorCode.INSUFFICIENT_BALANCE, () -> validator.delete.validate(transfer));
+        }
     }
 
-    @Test
-    void shouldRefuseWhenTheBalanceIsNotEnough() {
-        CreateTransferDTO data = create(UUID.randomUUID(), UUID.randomUUID(), "10.01");
-        stubBalance(data.sourceAccountId(), "10.00");
+    @Nested
+    @DisplayName("restore")
+    class Restore {
 
-        assertError(TransferErrorCode.INSUFFICIENT_BALANCE, () -> validator.create.validate(data));
-    }
+        @Test
+        @DisplayName("exige saldo na conta de origem para refazer a transferência")
+        void shouldNeedBalanceInTheSourceToRestore() {
+            transfer.setDeleted(true);
+            stubBalance(transfer.getSourceAccountId(), "99.99");
 
-    @Test
-    void shouldNeedBalanceOnlyForTheDifferenceOnUpdate() {
-        stubBalance(transfer.getSourceAccountId(), "10.00");
-
-        assertDoesNotThrow(() -> validator.update.validate(transfer, newAmount("110.00")));
-        assertError(TransferErrorCode.INSUFFICIENT_BALANCE,
-                () -> validator.update.validate(transfer, newAmount("110.01")));
-    }
-
-    @Test
-    void shouldNotAskTheBalanceWhenOnlyTheDescriptionChanges() {
-        validator.update.validate(transfer, new UpdateTransferDTO(null, null, null, "Outra"));
-
-        verifyNoInteractions(accountClient, accountOwnershipValidator);
-    }
-
-    @Test
-    void shouldRefuseChangingAFailedTransfer() {
-        transfer.setStatus(StatusTransactionEnum.FAILED);
-
-        assertError(TransferErrorCode.FAILED_TRANSFER_CANNOT_BE_CHANGED,
-                () -> validator.update.validate(transfer, newAmount("1")));
-    }
-
-    @Test
-    void shouldNeedBalanceInTheDestinationToDelete() {
-        stubBalance(transfer.getDestinationAccountId(), "99.99");
-
-        assertError(TransferErrorCode.INSUFFICIENT_BALANCE, () -> validator.delete.validate(transfer));
-    }
-
-    @Test
-    void shouldNeedBalanceInTheSourceToRestore() {
-        transfer.setDeleted(true);
-        stubBalance(transfer.getSourceAccountId(), "99.99");
-
-        assertError(TransferErrorCode.INSUFFICIENT_BALANCE, () -> validator.restore.validate(transfer));
+            assertError(TransferErrorCode.INSUFFICIENT_BALANCE, () -> validator.restore.validate(transfer));
+        }
     }
 }
