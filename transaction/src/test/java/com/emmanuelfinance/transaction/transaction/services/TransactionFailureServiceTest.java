@@ -10,6 +10,7 @@ import com.emmanuelfinance.transaction.transaction.Transaction;
 import com.emmanuelfinance.transaction.transaction.TransactionRepository;
 import com.emmanuelfinance.transaction.transaction.outbox.TransactionOutbox;
 import com.emmanuelfinance.transaction.transaction.services.TransactionFailureService;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -25,6 +26,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
+@DisplayName("TransactionFailureService")
 class TransactionFailureServiceTest {
 
     @Mock
@@ -46,6 +48,7 @@ class TransactionFailureServiceTest {
     }
 
     @Test
+    @DisplayName("Deve marcar como falha uma criação que não pôde ser aplicada")
     void shouldMarkAFailedCreation() {
         compensate(FailedOperationEnum.CREATE);
 
@@ -56,6 +59,7 @@ class TransactionFailureServiceTest {
     }
 
     @Test
+    @DisplayName("Deve pedir ao cartão para desfazer um pagamento de fatura que falhou, uma só vez")
     void shouldAskTheCardToRevertAFailedInvoicePaymentOnlyOnce() {
         transaction.setCreditCardId(UUID.randomUUID());
         transaction.setInvoiceId(UUID.randomUUID());
@@ -68,6 +72,7 @@ class TransactionFailureServiceTest {
     }
 
     @Test
+    @DisplayName("Deve desfazer uma exclusão que falhou")
     void shouldUndoAFailedDeletion() {
         transaction.setDeleted(true);
 
@@ -79,6 +84,7 @@ class TransactionFailureServiceTest {
     }
 
     @Test
+    @DisplayName("Deve excluir de novo depois de uma restauração que falhou")
     void shouldDeleteAgainAfterAFailedRestore() {
         compensate(FailedOperationEnum.RESTORE);
 
@@ -87,6 +93,7 @@ class TransactionFailureServiceTest {
     }
 
     @Test
+    @DisplayName("Deve voltar aos valores antigos depois de uma atualização que falhou")
     void shouldGoBackToTheOldValuesAfterAFailedUpdate() {
         UUID oldAccount = UUID.randomUUID();
         when(transactionRepository.findById(transaction.getId())).thenReturn(Optional.of(transaction));

@@ -5,6 +5,7 @@ import com.emmanuelfinance.shared.modules.transaction.transaction.enums.StatusTr
 import com.emmanuelfinance.transaction.transaction.dtos.TransactionFiltersDTO;
 import com.emmanuelfinance.transaction.transaction.query.TransactionSpecification;
 import org.bson.Document;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.mongodb.core.query.Query;
 
@@ -16,6 +17,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@DisplayName("TransactionSpecification")
 class TransactionSpecificationTest {
 
     private final UUID userId = UUID.randomUUID();
@@ -25,6 +27,7 @@ class TransactionSpecificationTest {
     }
 
     @Test
+    @DisplayName("Deve filtrar sempre pelo usuário e pelo estado de excluída")
     void shouldAlwaysFilterByUserAndDeletedState() {
         List<Document> conditions = conditions(noFilters(), false);
 
@@ -34,11 +37,13 @@ class TransactionSpecificationTest {
     }
 
     @Test
+    @DisplayName("Deve filtrar só as excluídas quando pedido")
     void shouldFilterOnlyDeletedTransactionsWhenAskedTo() {
         assertEquals(true, valueOf(conditions(noFilters(), true), "deleted"));
     }
 
     @Test
+    @DisplayName("Deve funcionar sem filtros")
     void shouldWorkWithoutFilters() {
         List<Document> conditions = conditions(null, false);
 
@@ -46,6 +51,7 @@ class TransactionSpecificationTest {
     }
 
     @Test
+    @DisplayName("Deve filtrar por conta, categoria, cartão, tipo, status e agendada")
     void shouldFilterByAccountCategoryCardTypeStatusAndScheduled() {
         UUID accountId = UUID.randomUUID();
         UUID categoryId = UUID.randomUUID();
@@ -66,6 +72,7 @@ class TransactionSpecificationTest {
     }
 
     @Test
+    @DisplayName("Deve filtrar por valor mínimo e máximo, incluindo os limites")
     void shouldFilterByMinimumAndMaximumAmountIncludingTheLimits() {
         TransactionFiltersDTO filters = new TransactionFiltersDTO(
                 null, null, null, new BigDecimal("50"), new BigDecimal("200"), null, null, null, null
@@ -80,6 +87,7 @@ class TransactionSpecificationTest {
     }
 
     @Test
+    @DisplayName("Deve filtrar o dia inteiro da data informada")
     void shouldFilterTheWholeDayOfTheDate() {
         LocalDate day = LocalDate.of(2026, 10, 5);
         TransactionFiltersDTO filters = new TransactionFiltersDTO(

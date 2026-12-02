@@ -9,6 +9,7 @@ import com.emmanuelfinance.transaction.transaction.dtos.TransactionFiltersDTO;
 import com.emmanuelfinance.transaction.transaction.query.TransactionDocument;
 import com.emmanuelfinance.transaction.transaction.query.TransactionDocumentRepository;
 import com.emmanuelfinance.transaction.transaction.query.TransactionQueryService;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -30,6 +31,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
+@DisplayName("TransactionQueryService")
 class TransactionQueryServiceTest {
 
     @Mock
@@ -60,6 +62,7 @@ class TransactionQueryServiceTest {
     }
 
     @Test
+    @DisplayName("Deve devolver a transação do usuário")
     void shouldReturnTheTransactionOfTheUser() {
         TransactionDocument document = new TransactionDocument();
         document.setId(UUID.randomUUID());
@@ -73,6 +76,7 @@ class TransactionQueryServiceTest {
     }
 
     @Test
+    @DisplayName("Deve lançar não encontrada quando a transação não é do usuário")
     void shouldThrowNotFoundWhenTheTransactionIsNotTheUsers() {
         UUID id = UUID.randomUUID();
         when(securityUtils.getCurrentUserId()).thenReturn(userId);
@@ -83,6 +87,7 @@ class TransactionQueryServiceTest {
     }
 
     @Test
+    @DisplayName("Deve devolver uma página de transações")
     void shouldReturnAPageOfTransactions() {
         Pageable pageable = PageRequest.of(0, 10);
         TransactionDocument document = new TransactionDocument();
@@ -100,6 +105,7 @@ class TransactionQueryServiceTest {
     }
 
     @Test
+    @DisplayName("Deve devolver uma página vazia de transações excluídas")
     void shouldReturnAnEmptyPageOfDeletedTransactions() {
         Pageable pageable = PageRequest.of(0, 10);
         when(securityUtils.getCurrentUserId()).thenReturn(userId);

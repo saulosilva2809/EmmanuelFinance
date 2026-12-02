@@ -12,6 +12,7 @@ import com.emmanuelfinance.transaction.transaction.query.TransactionDocumentRepo
 import com.emmanuelfinance.transaction.transaction.query.TransactionProjector;
 import com.emmanuelfinance.transaction.transaction.query.TransactionQueryService;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mockito;
@@ -41,6 +42,7 @@ import static org.mockito.Mockito.*;
 // sobe só o suficiente do spring para o cache funcionar de verdade: as anotações só valem através do proxy
 @ExtendWith(SpringExtension.class)
 @ContextConfiguration
+@DisplayName("Cache das leituras da transação")
 class TransactionCachingTest {
 
     @Configuration
@@ -126,6 +128,7 @@ class TransactionCachingTest {
     }
 
     @Test
+    @DisplayName("Deve ler a transação do Mongo uma só vez enquanto ela está no cache")
     void shouldReadTheTransactionFromMongoOnlyOnceWhileItIsCached() {
         TransactionDocument transaction = newTransaction();
 
@@ -137,6 +140,7 @@ class TransactionCachingTest {
 
     // a chave precisa ter o id da transação: sem ele a segunda transação recebia a resposta da primeira
     @Test
+    @DisplayName("Deve manter separada a visão de cada transação")
     void shouldKeepTheViewOfEachTransactionApart() {
         TransactionDocument first = newTransaction();
         TransactionDocument second = newTransaction();
@@ -150,6 +154,7 @@ class TransactionCachingTest {
     }
 
     @Test
+    @DisplayName("Deve manter separada a visão de cada usuário")
     void shouldKeepTheViewOfEachUserApart() {
         TransactionDocument transaction = newTransaction();
         UUID otherUser = UUID.randomUUID();
@@ -165,6 +170,7 @@ class TransactionCachingTest {
     }
 
     @Test
+    @DisplayName("Deve consultar o Mongo uma só vez para a mesma lista")
     void shouldSearchMongoOnlyOnceForTheSameList() {
         transactionQueryService.list(filters, pageable);
         transactionQueryService.list(filters, pageable);
@@ -173,6 +179,7 @@ class TransactionCachingTest {
     }
 
     @Test
+    @DisplayName("Deve consultar de novo quando os filtros ou a página mudam")
     void shouldSearchAgainWhenTheFiltersOrThePageChange() {
         TransactionFiltersDTO otherFilters =
                 new TransactionFiltersDTO(UUID.randomUUID(), null, null, null, null, null, null, null, null);
@@ -185,6 +192,7 @@ class TransactionCachingTest {
     }
 
     @Test
+    @DisplayName("Deve manter separadas as listas de ativas e de excluídas")
     void shouldKeepTheActiveAndTheDeletedListsApart() {
         transactionQueryService.list(filters, pageable);
         transactionQueryService.listDeleted(filters, pageable);
@@ -193,6 +201,7 @@ class TransactionCachingTest {
     }
 
     @Test
+    @DisplayName("Deve apagar a visão e as listas quando a foto é projetada")
     void shouldDropTheViewAndTheListsWhenTheSnapshotIsProjected() {
         TransactionDocument transaction = newTransaction();
         TransactionDocument other = newTransaction();
@@ -214,6 +223,7 @@ class TransactionCachingTest {
 
     // o creditcard guarda esse resumo para mostrar os itens da fatura, e só o transaction sabe quando a transação mudou
     @Test
+    @DisplayName("Deve apagar o resumo que os outros serviços guardam da transação")
     void shouldDropTheSummaryThatOtherServicesKeepOfTheTransaction() {
         TransactionDocument transaction = newTransaction();
         TransactionDocument other = newTransaction();
