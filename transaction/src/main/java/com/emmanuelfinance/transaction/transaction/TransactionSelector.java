@@ -27,18 +27,14 @@ public class TransactionSelector {
         return transaction;
     }
 
-    public Transaction getTransactionByIdIncluingDeleted(UUID id) {
-        UUID userId = securityUtils.getCurrentUserId();
-        Transaction transaction = transactionRepository.findByIdAndUserId(
-                id,
-                userId
-        ).orElseThrow(() -> new TransactionNotFound());
-
-        return transaction;
-    }
-
     public Transaction getTransactionByIdForUpdate(UUID transactionId) {
         return transactionRepository.findByIdForUpdate(transactionId)
+                .orElseThrow(TransactionNotFound::new);
+    }
+
+    public Transaction getTransactionByIdAndUserIncludingDeletedForUpdate(UUID transactionId) {
+        UUID userId = securityUtils.getCurrentUserId();
+        return transactionRepository.findByIdAndUserIdForUpdateIncludingDeleted(transactionId, userId)
                 .orElseThrow(TransactionNotFound::new);
     }
 

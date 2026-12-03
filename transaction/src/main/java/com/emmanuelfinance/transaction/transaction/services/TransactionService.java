@@ -86,7 +86,7 @@ public class TransactionService {
 
     @Transactional
     public ResponseTransactionDTO update(UUID transactionId, UpdateTransactionDTO data) {
-        Transaction transaction = transactionSelector.getTransactionById(transactionId);
+        Transaction transaction = transactionSelector.getTransactionByUserIdAndIdForUpdate(transactionId);
 
         // compra no cartão mexe em limite e fatura, então não pode ser alterada
         if (transaction.getCreditCardId() != null) {
@@ -128,7 +128,7 @@ public class TransactionService {
 
     @Transactional
     public void delete(UUID transactionId) {
-        Transaction transaction = transactionSelector.getTransactionById(transactionId);
+        Transaction transaction = transactionSelector.getTransactionByUserIdAndIdForUpdate(transactionId);
         transactionValidator.delete.validate(transaction);
 
         transactionRepository.delete(transaction);
@@ -140,7 +140,7 @@ public class TransactionService {
 
     @Transactional
     public void restore(UUID transactionId) {
-        Transaction transaction = transactionSelector.getTransactionByIdIncluingDeleted(transactionId);
+        Transaction transaction = transactionSelector.getTransactionByIdAndUserIncludingDeletedForUpdate(transactionId);
         transactionValidator.restore.validate(transaction);
 
         transaction.setDeleted(false);
