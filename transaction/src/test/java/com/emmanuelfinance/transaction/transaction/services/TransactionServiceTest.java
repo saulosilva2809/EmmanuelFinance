@@ -259,7 +259,8 @@ public class TransactionServiceTest {
             Transaction transaction = TransactionTestDataBuilder.cardTransactionEntity(
                     userId, UUID.randomUUID(), UUID.randomUUID()
             );
-            when(transactionSelector.getTransactionById(transaction.getId())).thenReturn(transaction);
+
+            when(transactionSelector.getTransactionByUserIdAndIdForUpdate(transaction.getId())).thenReturn(transaction);
 
             assertDomainError(TransactionErrorCode.CARD_TRANSACTIONS_CANNOT_BE_CHANGED,
                     () -> transactionService.update(transaction.getId(), TransactionTestDataBuilder.updateDTO()));
@@ -271,20 +272,24 @@ public class TransactionServiceTest {
         @DisplayName("Deve publicar o evento de atualização com os valores antigos")
         void shouldPublishUpdatedEventWithOldValues() {
             Transaction transaction = TransactionTestDataBuilder.transactionEntity(userId);
+
             UUID oldAccountId = transaction.getAccountId();
             BigDecimal oldAmount = transaction.getAmount();
             UUID newAccountId = UUID.randomUUID();
+
             UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(
                     newAccountId, null, null, new BigDecimal("200.00"), null, null
             );
 
-            when(transactionSelector.getTransactionById(transaction.getId())).thenReturn(transaction);
+            when(transactionSelector.getTransactionByUserIdAndIdForUpdate(transaction.getId())).thenReturn(transaction);
             stubAccountBalance(newAccountId);
+
             doAnswer(invocation -> {
                 transaction.setAccountId(newAccountId);
                 transaction.setAmount(new BigDecimal("200.00"));
                 return null;
             }).when(transactionMapper).updateEntityFromDTO(dto, transaction);
+
             when(transactionRepository.saveAndFlush(transaction)).thenReturn(transaction);
 
             transactionService.update(transaction.getId(), dto);
@@ -301,10 +306,12 @@ public class TransactionServiceTest {
             Transaction transaction = TransactionTestDataBuilder.pendingTransactionEntity(
                     userId, LocalDateTime.now().plusDays(1)
             );
+
             LocalDateTime newDate = LocalDateTime.now().plusDays(5);
             UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(null, null, null, null, newDate, null);
 
-            when(transactionSelector.getTransactionById(transaction.getId())).thenReturn(transaction);
+            when(transactionSelector.getTransactionByUserIdAndIdForUpdate(transaction.getId())).thenReturn(transaction);
+
             doAnswer(invocation -> {
                 transaction.setDate(newDate);
                 return null;
@@ -321,10 +328,12 @@ public class TransactionServiceTest {
         @DisplayName("Não deve salvar quando a validação falhar")
         void shouldNotSaveWhenValidationFails() {
             Transaction transaction = TransactionTestDataBuilder.transactionEntity(userId);
+
             UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(
                     null, null, null, null, LocalDateTime.now().plusDays(1), null
             );
-            when(transactionSelector.getTransactionById(transaction.getId())).thenReturn(transaction);
+
+            when(transactionSelector.getTransactionByUserIdAndIdForUpdate(transaction.getId())).thenReturn(transaction);
 
             assertDomainError(TransactionErrorCode.UNSCHEDULED_TRANSACTION_DATE_NOT_ALLOWED,
                     () -> transactionService.update(transaction.getId(), dto));
@@ -341,7 +350,7 @@ public class TransactionServiceTest {
                     null, null, "Nova descrição", null, null, null
             );
 
-            when(transactionSelector.getTransactionById(transaction.getId())).thenReturn(transaction);
+            when(transactionSelector.getTransactionByUserIdAndIdForUpdate(transaction.getId())).thenReturn(transaction);
 
             assertDomainError(TransactionErrorCode.FAILED_TRANSACTION_CANNOT_BE_CHANGED,
                     () -> transactionService.update(transaction.getId(), dto));
@@ -432,7 +441,7 @@ public class TransactionServiceTest {
         @DisplayName("Deve excluir a transação e publicar o evento de exclusão")
         void shouldDeleteAndPublishEvent() {
             Transaction transaction = TransactionTestDataBuilder.transactionEntity(userId);
-            when(transactionSelector.getTransactionById(transaction.getId())).thenReturn(transaction);
+            when(transactionSelector.getTransactionByUserIdAndIdForUpdate(transaction.getId())).thenReturn(transaction);
 
             transactionService.delete(transaction.getId());
 
@@ -446,7 +455,8 @@ public class TransactionServiceTest {
         void shouldNotDeleteAPaidCardPurchase() {
             Transaction transaction = TransactionTestDataBuilder.cardTransactionEntity(
                     userId, UUID.randomUUID(), UUID.randomUUID());
-            when(transactionSelector.getTransactionById(transaction.getId())).thenReturn(transaction);
+
+            when(transactionSelector.getTransactionByUserIdAndIdForUpdate(transaction.getId())).thenReturn(transaction);
             when(creditCardClient.isPurchaseAlreadyPaid(transaction.getId())).thenReturn(true);
 
             assertDomainError(TransactionErrorCode.CARD_PURCHASE_ALREADY_PAID,
@@ -459,7 +469,7 @@ public class TransactionServiceTest {
         @DisplayName("Deve propagar TransactionNotFound e não excluir quando a transação não existir")
         void shouldPropagateNotFound() {
             UUID id = UUID.randomUUID();
-            when(transactionSelector.getTransactionById(id)).thenThrow(new TransactionNotFound());
+            when(transactionSelector.getTransactionByUserIdAndIdForUpdate(id)).thenThrow(new TransactionNotFound());
 
             assertThrows(TransactionNotFound.class, () -> transactionService.delete(id));
 
@@ -475,7 +485,7 @@ public class TransactionServiceTest {
         @DisplayName("Deve restaurar a transação excluída e publicar o evento de restauração")
         void shouldRestoreAndPublishEvent() {
             Transaction transaction = TransactionTestDataBuilder.transactionEntity(userId, true);
-            when(transactionSelector.getTransactionByIdIncluingDeleted(transaction.getId())).thenReturn(transaction);
+            when(transactionSelector.getTransactionByIdAndUserIncludingDeletedForUpdate(transaction.getId())).thenReturn(transaction);
 
             stubAccountBalance(transaction.getAccountId());
 
@@ -491,7 +501,7 @@ public class TransactionServiceTest {
         @DisplayName("Não deve restaurar uma transação que não está excluída")
         void shouldNotRestoreWhenNotDeleted() {
             Transaction transaction = TransactionTestDataBuilder.transactionEntity(userId, false);
-            when(transactionSelector.getTransactionByIdIncluingDeleted(transaction.getId())).thenReturn(transaction);
+            when(transactionSelector.getTransactionByIdAndUserIncludingDeletedForUpdate(transaction.getId())).thenReturn(transaction);
 
             assertDomainError(TransactionErrorCode.RESTORE_TRANSACTION_NOT_DELETED,
                     () -> transactionService.restore(transaction.getId()));
@@ -504,9 +514,11 @@ public class TransactionServiceTest {
         void shouldNotRestoreWhenCardLimitIsInsufficient() {
             UUID accountId = UUID.randomUUID();
             UUID cardId = UUID.randomUUID();
+
             Transaction transaction = TransactionTestDataBuilder.cardTransactionEntity(userId, accountId, cardId);
             transaction.setDeleted(true);
-            when(transactionSelector.getTransactionByIdIncluingDeleted(transaction.getId())).thenReturn(transaction);
+
+            when(transactionSelector.getTransactionByIdAndUserIncludingDeletedForUpdate(transaction.getId())).thenReturn(transaction);
             when(creditCardClient.getCreditCardInternalSummary(cardId)).thenReturn(
                     TransactionTestDataBuilder.creditCardInternalSummaryDTO(cardId, accountId, new BigDecimal("10.00"))
             );

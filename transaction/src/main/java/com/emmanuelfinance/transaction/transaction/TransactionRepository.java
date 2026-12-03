@@ -15,12 +15,15 @@ import java.util.UUID;
 
 public interface TransactionRepository extends JpaRepository<Transaction, UUID>, JpaSpecificationExecutor<Transaction> {
     Optional<Transaction> findByIdAndUserIdAndDeletedFalse(UUID id, UUID userId);
-    Optional<Transaction> findByIdAndUserId(UUID id, UUID userId);
     boolean existsByIdempotencyKey(String idempotencyKey);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from Transaction t where t.id = :id")
     Optional<Transaction> findByIdForUpdate(@Param("id") UUID transactionId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from Transaction t where t.id = :id and t.userId = :userId")
+    Optional<Transaction> findByIdAndUserIdForUpdateIncludingDeleted(@Param("id") UUID transactionId, @Param("userId") UUID userId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from Transaction t where t.id = :id and t.userId = :userId and t.deleted = false")

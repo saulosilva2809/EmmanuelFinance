@@ -136,40 +136,50 @@ public class TransactionSelectorTest {
     }
 
     @Nested
-    @DisplayName("Cenários do getTransactionByIdIncluingDeleted")
-    class GetTransactionByIdIncludingDeletedTests {
+    @DisplayName("Cenários do getTransactionByIdAndUserIncludingDeletedForUpdate")
+    class GetTransactionByIdAndUserIncludingDeletedForUpdateTests {
+
+        private final UUID userId = UUID.randomUUID();
 
         @Test
         @DisplayName("Deve buscar a transação excluída do usuário logado")
-        void shouldReturnDeletedTransactionOfCurrentUser() {
-            UUID userId = UUID.randomUUID();
+        void shouldReturnTheDeletedTransactionOfTheCurrentUser() {
             when(securityUtils.getCurrentUserId()).thenReturn(userId);
             Transaction saved = save(TransactionTestDataBuilder.transactionEntity(userId, true));
 
-            Transaction result = transactionSelector.getTransactionByIdIncluingDeleted(saved.getId());
+            Transaction result = transactionSelector.getTransactionByIdAndUserIncludingDeletedForUpdate(saved.getId());
 
             assertEquals(saved.getId(), result.getId());
             assertTrue(result.isDeleted());
         }
 
         @Test
-        @DisplayName("Deve buscar também a transação não excluída do usuário logado")
-        void shouldReturnNonDeletedTransactionOfCurrentUser() {
-            UUID userId = UUID.randomUUID();
+        @DisplayName("Deve buscar também a transação não excluída, para o validator recusar com o erro certo")
+        void shouldReturnTheActiveTransactionToo() {
             when(securityUtils.getCurrentUserId()).thenReturn(userId);
             Transaction saved = save(TransactionTestDataBuilder.transactionEntity(userId, false));
 
-            assertEquals(saved.getId(), transactionSelector.getTransactionByIdIncluingDeleted(saved.getId()).getId());
+            assertEquals(saved.getId(),
+                    transactionSelector.getTransactionByIdAndUserIncludingDeletedForUpdate(saved.getId()).getId());
         }
 
         @Test
-        @DisplayName("Deve lançar TransactionNotFound quando a transação excluída for de outro usuário")
-        void shouldThrowWhenBelongsToAnotherUser() {
-            when(securityUtils.getCurrentUserId()).thenReturn(UUID.randomUUID());
+        @DisplayName("Não deve devolver a transação excluída de outro usuário")
+        void shouldNotReturnTheDeletedTransactionOfAnotherUser() {
+            when(securityUtils.getCurrentUserId()).thenReturn(userId);
             Transaction saved = save(TransactionTestDataBuilder.transactionEntity(UUID.randomUUID(), true));
 
             assertThrows(TransactionNotFound.class,
-                    () -> transactionSelector.getTransactionByIdIncluingDeleted(saved.getId()));
+                    () -> transactionSelector.getTransactionByIdAndUserIncludingDeletedForUpdate(saved.getId()));
+        }
+
+        @Test
+        @DisplayName("Deve lançar TransactionNotFound quando o ID não existir")
+        void shouldThrowWhenTheIdDoesNotExist() {
+            when(securityUtils.getCurrentUserId()).thenReturn(userId);
+
+            assertThrows(TransactionNotFound.class,
+                    () -> transactionSelector.getTransactionByIdAndUserIncludingDeletedForUpdate(UUID.randomUUID()));
         }
     }
 
