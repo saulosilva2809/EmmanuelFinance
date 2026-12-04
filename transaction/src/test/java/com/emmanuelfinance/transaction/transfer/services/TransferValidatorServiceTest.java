@@ -50,6 +50,26 @@ class TransferValidatorServiceTest {
                 accountId, "Conta", BanksEnum.C6_BANK, new BigDecimal(balance), false));
     }
 
+    // com saldo de sobra, para só a exclusão da conta explicar a recusa
+    private void stubDeletedAccount(UUID accountId) {
+        when(accountClient.getAccountSummaryInternal(accountId)).thenReturn(new AccountSummaryInternalDTO(
+                accountId, "Conta", BanksEnum.C6_BANK, new BigDecimal("1000.00"), true));
+    }
+
+    // a origem é conferida primeiro: quando ela já está excluída, o destino nem é consultado
+    private void stubOneDeletedAccount(boolean sourceDeleted) {
+        if (sourceDeleted) {
+            stubDeletedAccount(transfer.getSourceAccountId());
+            return;
+        }
+        stubBalance(transfer.getSourceAccountId(), "1000.00");
+        stubDeletedAccount(transfer.getDestinationAccountId());
+    }
+
+    private void assertDeletedAccount(Executable executable) {
+        assertError(TransferErrorCode.DELETED_ACCOUNT_TRANSFER, executable);
+    }
+
     private CreateTransferDTO create(UUID source, UUID destination, String amount) {
         return new CreateTransferDTO(source, destination, new BigDecimal(amount), null);
     }
@@ -114,6 +134,7 @@ class TransferValidatorServiceTest {
         @DisplayName("Deve exigir saldo só para a diferença do novo valor")
         void shouldNeedBalanceOnlyForTheDifferenceOnUpdate() {
             stubBalance(transfer.getSourceAccountId(), "10.00");
+            stubBalance(transfer.getDestinationAccountId(), "0.00");
 
             // de 100 para 110 faltam 10, que é exatamente o saldo; com 110.01 falta um centavo
             assertDoesNotThrow(() -> validator.update.validate(transfer, newAmount("110.00")));
@@ -124,9 +145,17 @@ class TransferValidatorServiceTest {
         @Test
         @DisplayName("Não deve consultar saldo nem dono quando só a descrição muda")
         void shouldNotAskTheBalanceWhenOnlyTheDescriptionChanges() {
+            // sem saldo: se ele fosse conferido, a alteração seria recusada
+            stubBalance(transfer.getSourceAccountId(), "0.00");
+            stubBalance(transfer.getDestinationAccountId(), "0.00");
+
             validator.update.validate(transfer, new UpdateTransferDTO(null, null, null, "Outra"));
 
-            verifyNoInteractions(accountClient, accountOwnershipValidator);
+            // a única pergunta ao account é se cada conta foi excluída
+            verify(accountClient).getAccountSummaryInternal(transfer.getSourceAccountId());
+            verify(accountClient).getAccountSummaryInternal(transfer.getDestinationAccountId());
+            verifyNoMoreInteractions(accountClient);
+            verifyNoInteractions(accountOwnershipValidator);
         }
 
         @Test
@@ -144,6 +173,8 @@ class TransferValidatorServiceTest {
         @DisplayName("Deve recusar alterar uma transferência que falhou")
         void shouldRefuseChangingAFailedTransfer() {
             transfer.setStatus(StatusTransactionEnum.FAILED);
+            stubBalance(transfer.getSourceAccountId(), "1000.00");
+            stubBalance(transfer.getDestinationAccountId(), "1000.00");
 
             assertError(TransferErrorCode.FAILED_TRANSFER_CANNOT_BE_CHANGED,
                     () -> validator.update.validate(transfer, newAmount("1")));
@@ -167,6 +198,7 @@ class TransferValidatorServiceTest {
         @Test
         @DisplayName("Deve exigir saldo na conta de destino para devolver o valor")
         void shouldNeedBalanceInTheDestinationToDelete() {
+            stubBalance(transfer.getSourceAccountId(), "0.00");
             stubBalance(transfer.getDestinationAccountId(), "99.99");
 
             assertError(TransferErrorCode.INSUFFICIENT_BALANCE, () -> validator.delete.validate(transfer));
@@ -182,8 +214,54 @@ class TransferValidatorServiceTest {
         void shouldNeedBalanceInTheSourceToRestore() {
             transfer.setDeleted(true);
             stubBalance(transfer.getSourceAccountId(), "99.99");
+            stubBalance(transfer.getDestinationAccountId(), "0.00");
 
             assertError(TransferErrorCode.INSUFFICIENT_BALANCE, () -> validator.restore.validate(transfer));
+        }
+    }
+
+    @Nested
+    @DisplayName("Conta excluída")
+    class DeletedAccount {
+
+        @ParameterizedTest(name = "origem excluída: {0}")
+        @ValueSource(booleans = {true, false})
+        @DisplayName("Deve recusar alterar quando a origem ou o destino foi excluído")
+        void shouldRefuseAnUpdate(boolean sourceDeleted) {
+            stubOneDeletedAccount(sourceDeleted);
+
+            assertDeletedAccount(() -> validator.update.validate(
+                    transfer, new UpdateTransferDTO(null, null, null, "Outra")));
+        }
+
+        @ParameterizedTest(name = "origem excluída: {0}")
+        @ValueSource(booleans = {true, false})
+        @DisplayName("Deve recusar excluir quando a origem ou o destino foi excluído")
+        void shouldRefuseADeletion(boolean sourceDeleted) {
+            stubOneDeletedAccount(sourceDeleted);
+
+            assertDeletedAccount(() -> validator.delete.validate(transfer));
+        }
+
+        @ParameterizedTest(name = "origem excluída: {0}")
+        @ValueSource(booleans = {true, false})
+        @DisplayName("Deve recusar restaurar quando a origem ou o destino foi excluído")
+        void shouldRefuseARestore(boolean sourceDeleted) {
+            transfer.setDeleted(true);
+            stubOneDeletedAccount(sourceDeleted);
+
+            assertDeletedAccount(() -> validator.restore.validate(transfer));
+        }
+
+        @Test
+        @DisplayName("Deve avisar que a conta foi excluída, e não que falta saldo, ao restaurar")
+        void shouldReportTheDeletedAccountBeforeTheBalance() {
+            transfer.setDeleted(true);
+            when(accountClient.getAccountSummaryInternal(transfer.getSourceAccountId())).thenReturn(
+                    new AccountSummaryInternalDTO(transfer.getSourceAccountId(), "Conta", BanksEnum.C6_BANK,
+                            BigDecimal.ZERO, true));
+
+            assertDeletedAccount(() -> validator.restore.validate(transfer));
         }
     }
 }

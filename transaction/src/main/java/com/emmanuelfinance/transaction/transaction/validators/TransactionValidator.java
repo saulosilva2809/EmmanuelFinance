@@ -38,6 +38,7 @@ public class TransactionValidator {
     public class UpdateValidations {
         public void validate(Transaction existing, UpdateTransactionDTO data) {
             utils.checkIfIsNotProcessing(existing);
+            utils.checkIfTheAccountIsNotDeleted(existing.getAccountId());
             utils.checkStatusBeforeChanging(existing);
             utils.validateNewAmount(existing, data);
             utils.validateNewAccountOwnership(existing, data);
@@ -50,6 +51,7 @@ public class TransactionValidator {
     public class DeleteValidations {
         public void validate(Transaction transaction) {
             utils.checkIfIsNotProcessing(transaction);
+            utils.checkIfTheAccountIsNotDeleted(transaction.getAccountId());
             utils.checkIfIsNotInvoicePayment(transaction);
             utils.checkIfPurchaseIsNotPaid(transaction);
         }
@@ -58,6 +60,7 @@ public class TransactionValidator {
     public class RestoreValidations {
         public void validate(Transaction transaction) {
             utils.checkIfTransactionIsDeleted(transaction);
+            utils.checkIfTheAccountIsNotDeleted(transaction.getAccountId());
             utils.checkIfIsNotInvoicePayment(transaction);
             utils.validateFundsOnRestore(transaction);
         }
@@ -66,6 +69,7 @@ public class TransactionValidator {
     public class PayValidations {
         public void validate(Transaction transaction) {
             utils.checkTransactionStatus(transaction);
+            utils.checkIfTheAccountIsNotDeleted(transaction.getAccountId());
             utils.validateFundsOnPayment(transaction);
         }
     }

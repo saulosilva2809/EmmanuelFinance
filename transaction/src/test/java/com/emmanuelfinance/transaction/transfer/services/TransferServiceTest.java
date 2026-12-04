@@ -252,6 +252,7 @@ class TransferServiceTest {
             UpdateTransferDTO data = new UpdateTransferDTO(null, null, new BigDecimal("150.00"), null);
             when(transferSelector.getTransferByUserIdAndIdForUpdate(transfer.getId())).thenReturn(transfer);
             stubBalance(source, "50.00");
+            stubBalance(destination, "0.00");
             doAnswer(invocation -> {
                 transfer.setAmount(data.amount());
                 return null;
@@ -274,6 +275,7 @@ class TransferServiceTest {
         void shouldDeleteAndRegisterTheDeletion() {
             Transfer transfer = TransferTestDataBuilder.paidTransfer();
             when(transferSelector.getTransferByUserIdAndIdForUpdate(transfer.getId())).thenReturn(transfer);
+            stubBalance(transfer.getSourceAccountId(), "0.00");
             stubBalance(transfer.getDestinationAccountId(), "100.00");
 
             transferService.delete(transfer.getId());
@@ -281,6 +283,22 @@ class TransferServiceTest {
             verify(transferRepository).delete(transfer);
             verify(transferOutbox).transferDeleted(transfer);
             verify(transferEventsService).publishDeletedIfPaid(transfer);
+        }
+
+        @Test
+        @DisplayName("Não deve excluir nem avisar ninguém quando uma das contas foi excluída")
+        void shouldNotDeleteWhenAnAccountWasDeleted() {
+            Transfer transfer = TransferTestDataBuilder.paidTransfer();
+            when(transferSelector.getTransferByUserIdAndIdForUpdate(transfer.getId())).thenReturn(transfer);
+            when(accountClient.getAccountSummaryInternal(transfer.getSourceAccountId())).thenReturn(
+                    new AccountSummaryInternalDTO(transfer.getSourceAccountId(), "Conta", BanksEnum.C6_BANK,
+                            new BigDecimal("1000.00"), true));
+
+            TransferDomainException exception = assertThrows(TransferDomainException.class,
+                    () -> transferService.delete(transfer.getId()));
+
+            assertEquals(TransferErrorCode.DELETED_ACCOUNT_TRANSFER.getMessage(), exception.getMessage());
+            verifyNoInteractions(transferRepository, transferOutbox, transferEventsService);
         }
     }
 
@@ -295,6 +313,7 @@ class TransferServiceTest {
             transfer.setDeleted(true);
             when(transferSelector.getTransferByUserIdAndIdIncludingDeletedForUpdate(transfer.getId())).thenReturn(transfer);
             stubBalance(transfer.getSourceAccountId(), "100.00");
+            stubBalance(transfer.getDestinationAccountId(), "0.00");
 
             transferService.restore(transfer.getId());
 

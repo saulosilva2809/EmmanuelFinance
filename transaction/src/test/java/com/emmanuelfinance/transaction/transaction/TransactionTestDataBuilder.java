@@ -204,6 +204,12 @@ public class TransactionTestDataBuilder {
         return new AccountSummaryInternalDTO(accountId, "Conta Corrente", BanksEnum.C6_BANK, currentBalance, false);
     }
 
+    // com saldo de sobra, para só a exclusão da conta explicar a recusa
+    public static AccountSummaryInternalDTO deletedAccountSummaryInternalDTO(UUID accountId) {
+        return new AccountSummaryInternalDTO(
+                accountId, "Conta Corrente", BanksEnum.C6_BANK, new BigDecimal("1000.00"), true);
+    }
+
     public static ResponseTransactionDTO responseDTO(Transaction transaction) {
         return new ResponseTransactionDTO(
                 transaction.getId(),

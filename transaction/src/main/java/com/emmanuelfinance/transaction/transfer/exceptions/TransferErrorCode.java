@@ -36,6 +36,10 @@ public enum TransferErrorCode {
     TRANSFER_NOT_FOUND(
             HttpStatus.NOT_FOUND,
             "Transfer not found."
+    ),
+    DELETED_ACCOUNT_TRANSFER(
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            "You can't edit, delete, or restore a transfer if one of its accounts is deleted."
     );
 
     private final HttpStatus status;
