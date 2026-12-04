@@ -15,26 +15,22 @@ public class TransferSelector {
     private final TransferRepository transferRepository;
     private final SecurityUtils securityUtils;
 
-    public Transfer getTransferById(UUID transferId) {
+    public Transfer getTransferByUserIdAndIdForUpdate(UUID transferId) {
         UUID userId = securityUtils.getCurrentUserId();
 
-        Transfer transfer = transferRepository.findByIdAndUserIdAndDeletedFalse(transferId, userId)
+        return transferRepository.findByIdAndUserIdForUpdate(transferId, userId)
                 .orElseThrow(() -> new TransferDomainException(TransferErrorCode.TRANSFER_NOT_FOUND));
-
-        return transfer;
     }
 
     public Transfer getTransferByIdForUpdate(UUID transferId) {
-        Transfer transfer = transferRepository.findByIdForUpdate(transferId)
+        return transferRepository.findByIdForUpdate(transferId)
                 .orElseThrow(() -> new TransferDomainException(TransferErrorCode.TRANSFER_NOT_FOUND));
-
-        return transfer;
     }
 
-    public Transfer getTransferByIdIncludingDeleted(UUID transferId) {
+    public Transfer getTransferByUserIdAndIdIncludingDeletedForUpdate(UUID transferId) {
         UUID userId = securityUtils.getCurrentUserId();
 
-        return transferRepository.findByIdAndUserId(transferId, userId)
+        return transferRepository.findByIdAndUserIdForUpdateIncludingDeleted(transferId, userId)
                 .orElseThrow(() -> new TransferDomainException(TransferErrorCode.TRANSFER_NOT_FOUND));
     }
 }

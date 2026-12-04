@@ -64,7 +64,7 @@ public class TransferService {
 
     @Transactional
     public ResponseTransferDTO update(UUID transferId, UpdateTransferDTO data) {
-        Transfer transfer = transferSelector.getTransferById(transferId);
+        Transfer transfer = transferSelector.getTransferByUserIdAndIdForUpdate(transferId);
 
         // guarda os valores de antes, porque o aviso de atualização leva o antes e o depois
         UUID oldSourceId = transfer.getSourceAccountId();
@@ -84,7 +84,7 @@ public class TransferService {
 
     @Transactional
     public void delete(UUID transferId) {
-        Transfer transfer = transferSelector.getTransferById(transferId);
+        Transfer transfer = transferSelector.getTransferByUserIdAndIdForUpdate(transferId);
 
         transferValidatorService.delete.validate(transfer);
 
@@ -95,7 +95,7 @@ public class TransferService {
 
     @Transactional
     public void restore(UUID transferId) {
-        Transfer transfer = transferSelector.getTransferByIdIncludingDeleted(transferId);
+        Transfer transfer = transferSelector.getTransferByUserIdAndIdIncludingDeletedForUpdate(transferId);
 
         transferValidatorService.restore.validate(transfer);
 
