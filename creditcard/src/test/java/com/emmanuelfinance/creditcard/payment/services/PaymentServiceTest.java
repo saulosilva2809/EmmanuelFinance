@@ -512,7 +512,6 @@ public class PaymentServiceTest {
         invoice.setAmountPaid(new BigDecimal("300.00"));
         InvoicePaymentFailedEvent event = new InvoicePaymentFailedEvent(
                 UUID.randomUUID(), card.getId(), invoice.getId(), new BigDecimal("300.00"));
-        when(processedEventService.register(event.eventId())).thenReturn(true);
         when(invoiceRepository.findById(invoice.getId())).thenReturn(Optional.of(invoice));
         when(creditCardSelector.getCreditCardByIdWithLock(card.getId())).thenReturn(card);
 
@@ -530,7 +529,7 @@ public class PaymentServiceTest {
     void shouldNotRevertTheSamePaymentTwice() {
         InvoicePaymentFailedEvent event = new InvoicePaymentFailedEvent(
                 UUID.randomUUID(), card.getId(), UUID.randomUUID(), BigDecimal.TEN);
-        when(processedEventService.register(event.eventId())).thenReturn(false);
+        when(processedEventService.alreadyProcessed(event.eventId())).thenReturn(true);
 
         paymentService.revertPayment(event);
 

@@ -99,7 +99,6 @@ class CreditCardBalanceConcurrencyTest {
     @Test
     @DisplayName("A segunda compra simultânea deve esperar a primeira e ser recusada")
     void shouldMakeTheSecondPurchaseWaitAndRefuseIt() throws Exception {
-        when(processedEventService.register(any())).thenReturn(true);
         UUID cardId = cardWithLimit("100.00").getId();
         CountDownLatch firstApplied = new CountDownLatch(1);
         CountDownLatch finishFirst = new CountDownLatch(1);

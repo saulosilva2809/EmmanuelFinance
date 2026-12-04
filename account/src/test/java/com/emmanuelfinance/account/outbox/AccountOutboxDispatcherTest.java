@@ -7,8 +7,11 @@ import com.emmanuelfinance.account.query.AccountDocument;
 import com.emmanuelfinance.account.query.AccountProjector;
 import com.emmanuelfinance.shared.modules.account.dto.AccountEventDTO;
 import com.emmanuelfinance.shared.modules.account.enums.StatusEventEnum;
+import com.emmanuelfinance.shared.modules.transaction.transaction.kafka.dto.TransactionConfirmedEvent;
+import com.emmanuelfinance.shared.modules.transaction.transfer.kafka.dto.TransferConfirmedEvent;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -91,6 +94,30 @@ class AccountOutboxDispatcherTest {
                 received.getId().equals(snapshot.getId())
                         && received.getCurrentBalance().equals(new BigDecimal("50.00"))));
         verifyNoInteractions(accountProducer);
+    }
+
+    @Test
+    @DisplayName("Deve publicar a confirmação da transação pelo producer")
+    void shouldPublishTheTransactionConfirmationThroughTheProducer() throws Exception {
+        TransactionConfirmedEvent event = new TransactionConfirmedEvent(UUID.randomUUID(), UUID.randomUUID());
+
+        dispatcher.dispatch(row(AccountOutboxEventType.TRANSACTION_CONFIRMED, event.transactionId(), event));
+
+        verify(accountProducer).publishTransactionConfirmed(event);
+        verifyNoMoreInteractions(accountProducer);
+        verifyNoInteractions(accountProjector);
+    }
+
+    @Test
+    @DisplayName("Deve publicar a confirmação da transferência pelo producer")
+    void shouldPublishTheTransferConfirmationThroughTheProducer() throws Exception {
+        TransferConfirmedEvent event = new TransferConfirmedEvent(UUID.randomUUID(), UUID.randomUUID());
+
+        dispatcher.dispatch(row(AccountOutboxEventType.TRANSFER_CONFIRMED, event.transferId(), event));
+
+        verify(accountProducer).publishTransferConfirmed(event);
+        verifyNoMoreInteractions(accountProducer);
+        verifyNoInteractions(accountProjector);
     }
 
     @Test

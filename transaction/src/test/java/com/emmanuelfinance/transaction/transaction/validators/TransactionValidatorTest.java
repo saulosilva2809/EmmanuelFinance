@@ -479,6 +479,29 @@ public class TransactionValidatorTest {
             assertDomainError(TransactionErrorCode.FAILED_TRANSACTION_CANNOT_BE_CHANGED,
                     () -> validator.update.validate(transaction, dto));
         }
+
+        @Test
+        @DisplayName("Deve lançar erro quando modificar uma transação que ainda está PROCESSING")
+        void shouldRefuseUpdatingAProcessingTransaction() {
+            Transaction transaction = existing(false);
+            transaction.setStatus(StatusTransactionEnum.PROCESSING);
+
+            UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(
+                    null, null, "Nova descrição", null, null, null
+            );
+
+            assertDomainError(TransactionErrorCode.TRANSACTION_STILL_PROCESSING,
+                    () -> validator.update.validate(transaction, dto));
+        }
+
+        @Test
+        @DisplayName("Deve permitir modificar uma transação já confirmada (PAID)")
+        void shouldAllowUpdatingAPaidTransaction() {
+            Transaction transaction = existing(false);
+            transaction.setStatus(StatusTransactionEnum.PAID);
+
+            assertDoesNotThrow(() -> validator.update.validate(transaction, TransactionTestDataBuilder.emptyUpdateDTO()));
+        }
     }
 
     @Nested
@@ -682,6 +705,28 @@ public class TransactionValidatorTest {
             assertDoesNotThrow(() -> validator.delete.validate(purchase));
 
             verify(creditCardClient).isPurchaseAlreadyPaid(purchase.getId());
+        }
+
+        @Test
+        @DisplayName("Não deve permitir excluir uma transação que ainda está PROCESSING")
+        void shouldRefuseDeletingAProcessingTransaction() {
+            Transaction transaction = TransactionTestDataBuilder.transactionEntity(userId);
+            transaction.setStatus(StatusTransactionEnum.PROCESSING);
+
+            assertDomainError(TransactionErrorCode.TRANSACTION_STILL_PROCESSING,
+                    () -> validator.delete.validate(transaction));
+
+            // a regra vem antes das consultas a outros serviços
+            verifyNoInteractions(creditCardClient);
+        }
+
+        @Test
+        @DisplayName("Deve permitir excluir uma transação já confirmada (PAID)")
+        void shouldAllowDeletingAPaidTransaction() {
+            Transaction transaction = TransactionTestDataBuilder.transactionEntity(userId);
+            transaction.setStatus(StatusTransactionEnum.PAID);
+
+            assertDoesNotThrow(() -> validator.delete.validate(transaction));
         }
     }
 }

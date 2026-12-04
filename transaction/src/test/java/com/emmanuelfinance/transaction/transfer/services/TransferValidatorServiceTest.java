@@ -130,6 +130,17 @@ class TransferValidatorServiceTest {
         }
 
         @Test
+        @DisplayName("Deve recusar alterar uma transferência que ainda está processando")
+        void shouldRefuseChangingAProcessingTransfer() {
+            transfer.setStatus(StatusTransactionEnum.PROCESSING);
+
+            assertError(TransferErrorCode.TRANSFER_STILL_PROCESSING,
+                    () -> validator.update.validate(transfer, newAmount("1")));
+
+            verifyNoInteractions(accountClient, accountOwnershipValidator);
+        }
+
+        @Test
         @DisplayName("Deve recusar alterar uma transferência que falhou")
         void shouldRefuseChangingAFailedTransfer() {
             transfer.setStatus(StatusTransactionEnum.FAILED);
@@ -142,6 +153,16 @@ class TransferValidatorServiceTest {
     @Nested
     @DisplayName("Excluir")
     class Delete {
+
+        @Test
+        @DisplayName("Deve recusar excluir uma transferência que ainda está processando")
+        void shouldRefuseDeletingAProcessingTransfer() {
+            transfer.setStatus(StatusTransactionEnum.PROCESSING);
+
+            assertError(TransferErrorCode.TRANSFER_STILL_PROCESSING, () -> validator.delete.validate(transfer));
+
+            verifyNoInteractions(accountClient);
+        }
 
         @Test
         @DisplayName("Deve exigir saldo na conta de destino para devolver o valor")

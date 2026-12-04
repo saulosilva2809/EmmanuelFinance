@@ -49,11 +49,6 @@ public class AccountBalanceServiceTest {
     @Mock
     private ProcessedEventService processedEventService;
 
-    @BeforeEach
-    void treatEveryEventAsNew() {
-        lenient().when(processedEventService.register(any())).thenReturn(true);
-    }
-
     @Mock
     private OutboxService outboxService;
 
@@ -64,7 +59,7 @@ public class AccountBalanceServiceTest {
     void setUp() {
         // o utils é o de verdade, para o teste cobrir a conta do saldo junto com o service
         accountBalanceService = new AccountBalanceService(new AccountBalanceUtils(
-                accountSelector, accountRepository, outboxService, processedEventService));
+                accountSelector, accountRepository, outboxService, processedEventService), outboxService);
 
         userId = UUID.randomUUID();
 
@@ -170,6 +165,42 @@ public class AccountBalanceServiceTest {
             log.info("Saldo esperado: 4000 - Saldo presente na conta: {}", account.getCurrentBalance());
 
             verify(accountRepository, times(1)).saveAndFlush(account);
+        }
+
+        @Test
+        @DisplayName("Deve confirmar a transação depois de aplicar o saldo")
+        void shouldConfirmTheTransactionAfterApplyingTheBalance() {
+            when(accountSelector.getAccountByIdWithLock(account.getId())).thenReturn(account);
+            TransactionCreatedEvent event = createdEvent(
+                    account.getId(), new BigDecimal(1000), TypeTransactionEnum.EXPENSE);
+
+            accountBalanceService.updateBalanceFromTransaction(event);
+
+            verify(outboxService).transactionConfirmed(event.transactionId());
+        }
+
+        @Test
+        @DisplayName("Não deve confirmar quando o saldo não for suficiente")
+        void shouldNotConfirmWhenTheBalanceIsNotEnough() {
+            when(accountSelector.getAccountByIdWithLock(account.getId())).thenReturn(account);
+            TransactionCreatedEvent event = createdEvent(
+                    account.getId(), new BigDecimal(6000), TypeTransactionEnum.EXPENSE);
+
+            assertThrows(AccountDomainException.class, () -> accountBalanceService.updateBalanceFromTransaction(event));
+
+            verify(outboxService, never()).transactionConfirmed(any());
+        }
+
+        @Test
+        @DisplayName("Não deve confirmar de novo um aviso que já foi tratado")
+        void shouldNotConfirmARepeatedEvent() {
+            when(processedEventService.alreadyProcessed(any())).thenReturn(true);
+            TransactionCreatedEvent event = createdEvent(
+                    account.getId(), new BigDecimal(1000), TypeTransactionEnum.EXPENSE);
+
+            accountBalanceService.updateBalanceFromTransaction(event);
+
+            verify(outboxService, never()).transactionConfirmed(any());
         }
     }
 
@@ -557,13 +588,55 @@ public class AccountBalanceServiceTest {
             verify(outboxService).accountBalanceChanged(account);
             verify(outboxService).accountBalanceChanged(destination);
         }
+
+        @Test
+        @DisplayName("Deve confirmar a transferência depois de mover o valor")
+        void shouldConfirmTheTransferAfterMovingTheAmount() {
+            Account destination = AccountTestDataBuilder.accountEntity(
+                    AccountTestDataBuilder.createAccountDTO(), userId, false);
+            when(accountSelector.getAccountByIdWithLock(account.getId())).thenReturn(account);
+            when(accountSelector.getAccountByIdWithLock(destination.getId())).thenReturn(destination);
+            TransferCreatedEventDTO event = new TransferCreatedEventDTO(
+                    UUID.randomUUID(), account.getId(), destination.getId(), new BigDecimal(1000), UUID.randomUUID());
+
+            accountBalanceService.updateBalanceFromTransfer(event);
+
+            verify(outboxService).transferConfirmed(event.transferId());
+        }
+
+        @Test
+        @DisplayName("Não deve confirmar a transferência quando a origem não tiver saldo")
+        void shouldNotConfirmTheTransferWhenTheBalanceIsNotEnough() {
+            Account destination = AccountTestDataBuilder.accountEntity(
+                    AccountTestDataBuilder.createAccountDTO(), userId, false);
+            when(accountSelector.getAccountByIdWithLock(account.getId())).thenReturn(account);
+            when(accountSelector.getAccountByIdWithLock(destination.getId())).thenReturn(destination);
+            TransferCreatedEventDTO event = new TransferCreatedEventDTO(
+                    UUID.randomUUID(), account.getId(), destination.getId(), new BigDecimal(6000), UUID.randomUUID());
+
+            assertThrows(AccountDomainException.class, () -> accountBalanceService.updateBalanceFromTransfer(event));
+
+            verify(outboxService, never()).transferConfirmed(any());
+        }
+
+        @Test
+        @DisplayName("Não deve confirmar de novo uma transferência que já foi tratada")
+        void shouldNotConfirmARepeatedTransfer() {
+            TransferCreatedEventDTO event = new TransferCreatedEventDTO(
+                    UUID.randomUUID(), account.getId(), UUID.randomUUID(), BigDecimal.TEN, UUID.randomUUID());
+            when(processedEventService.alreadyProcessed(event.eventId())).thenReturn(true);
+
+            accountBalanceService.updateBalanceFromTransfer(event);
+
+            verifyNoInteractions(accountSelector, accountRepository, outboxService);
+        }
     }
 
     @Test
     @DisplayName("Não deve mexer no saldo quando o aviso já foi processado")
     void shouldIgnoreARepeatedEvent() {
         TransactionCreatedEvent event = createdEvent(account.getId(), BigDecimal.TEN, TypeTransactionEnum.EXPENSE);
-        when(processedEventService.register(event.eventId())).thenReturn(false);
+        when(processedEventService.alreadyProcessed(event.eventId())).thenReturn(true);
 
         accountBalanceService.updateBalanceFromTransaction(event);
 
@@ -586,6 +659,8 @@ public class AccountBalanceServiceTest {
         assertEquals(new BigDecimal(5500), destination.getCurrentBalance());
         verify(accountRepository, times(1)).saveAndFlush(account);
         verify(accountRepository, times(1)).saveAndFlush(destination);
+        // só a criação espera confirmação
+        verify(outboxService, never()).transferConfirmed(any());
     }
 
     @Test

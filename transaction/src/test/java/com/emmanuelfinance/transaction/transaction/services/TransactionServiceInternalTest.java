@@ -137,8 +137,8 @@ public class TransactionServiceInternalTest {
         }
 
         @Test
-        @DisplayName("Deve criar a despesa paga com os dados do pagamento e registrar a foto e o aviso no Outbox")
-        void shouldCreatePaidExpenseAndPublishEvent() {
+        @DisplayName("Deve criar a despesa processando com os dados do pagamento e registrar a foto e o aviso no Outbox")
+        void shouldCreateProcessingExpenseAndPublishEvent() {
             InvoicePaymentDTO payment = payment();
             when(idempotencyService.generateKey(IdempotencyDataDTO.builder().userId(userId).referenceId(paymentId).build())).thenReturn("chave-fatura");
             when(transactionRepository.existsByIdempotencyKey("chave-fatura")).thenReturn(false);
@@ -152,7 +152,7 @@ public class TransactionServiceInternalTest {
             InOrder inOrder = inOrder(transactionRepository, transactionOutbox, transactionOutboxEventsService);
             inOrder.verify(transactionRepository).save(captor.capture());
             inOrder.verify(transactionOutbox).transactionChanged(captor.getValue());
-            inOrder.verify(transactionOutboxEventsService).publishInvoicePaymentCreatedEventIfPaid(captor.getValue());
+            inOrder.verify(transactionOutboxEventsService).publishInvoicePaymentCreatedEventIfProcessing(captor.getValue());
 
             Transaction saved = captor.getValue();
             assertEquals(userId, saved.getUserId());
@@ -160,7 +160,7 @@ public class TransactionServiceInternalTest {
             assertEquals(payment.creditCardId(), saved.getCreditCardId());
             assertEquals(new BigDecimal("450.75"), saved.getAmount());
             assertEquals(TypeTransactionEnum.EXPENSE, saved.getType());
-            assertEquals(StatusTransactionEnum.PAID, saved.getStatus());
+            assertEquals(StatusTransactionEnum.PROCESSING, saved.getStatus());
             assertEquals("chave-fatura", saved.getIdempotencyKey());
             assertNull(saved.getCategoryId());
             assertFalse(saved.isScheduled());

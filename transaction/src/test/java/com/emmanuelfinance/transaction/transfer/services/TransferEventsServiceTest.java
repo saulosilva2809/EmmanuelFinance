@@ -31,14 +31,30 @@ class TransferEventsServiceTest {
     private final Transfer transfer = TransferTestDataBuilder.paidTransfer();
 
     @Test
-    @DisplayName("Deve registrar no outbox os avisos de criação, exclusão e restauração de uma transferência paga")
-    void shouldRegisterTheEventsOfAPaidTransfer() {
-        transferEventsService.publishCreatedIfPaid(transfer);
-        transferEventsService.publishDeletedIfPaid(transfer);
-        transferEventsService.publishRestoredIfPaid(transfer);
+    @DisplayName("Deve registrar no outbox o aviso de criação de uma transferência processando")
+    void shouldRegisterTheCreationOfAProcessingTransfer() {
+        transfer.setStatus(StatusTransactionEnum.PROCESSING);
+
+        transferEventsService.publishCreatedIfProcessing(transfer);
 
         verify(transferOutbox).transferCreatedEvent(argThat(event -> transfer.getId().equals(event.transferId())
                 && event.eventId() != null));
+    }
+
+    @Test
+    @DisplayName("Não deve avisar a criação de uma transferência que já está paga")
+    void shouldNotRegisterTheCreationOfAPaidTransfer() {
+        transferEventsService.publishCreatedIfProcessing(transfer);
+
+        verifyNoInteractions(transferOutbox);
+    }
+
+    @Test
+    @DisplayName("Deve registrar no outbox os avisos de exclusão e restauração de uma transferência paga")
+    void shouldRegisterTheEventsOfAPaidTransfer() {
+        transferEventsService.publishDeletedIfPaid(transfer);
+        transferEventsService.publishRestoredIfPaid(transfer);
+
         verify(transferOutbox).transferDeletedEvent(any());
         verify(transferOutbox).transferRestoredEvent(any());
     }
@@ -48,7 +64,7 @@ class TransferEventsServiceTest {
     void shouldNotWarnTheAccountAboutAFailedTransfer() {
         transfer.setStatus(StatusTransactionEnum.FAILED);
 
-        transferEventsService.publishCreatedIfPaid(transfer);
+        transferEventsService.publishCreatedIfProcessing(transfer);
         transferEventsService.publishDeletedIfPaid(transfer);
 
         verifyNoInteractions(transferOutbox);

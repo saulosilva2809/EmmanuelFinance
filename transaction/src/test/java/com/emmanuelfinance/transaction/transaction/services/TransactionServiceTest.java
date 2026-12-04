@@ -179,8 +179,8 @@ public class TransactionServiceTest {
         }
 
         @Test
-        @DisplayName("Deve criar transação não agendada como PAID, sem agendar, e publicar o evento")
-        void shouldCreatePaidTransaction() {
+        @DisplayName("Deve criar transação não agendada como PROCESSING, sem agendar, e publicar o evento")
+        void shouldCreateProcessingTransaction() {
             CreateTransactionDTO dto = TransactionTestDataBuilder.createDTO(accountId, categoryId);
             stubHappyPath(dto);
 
@@ -192,12 +192,12 @@ public class TransactionServiceTest {
 
             assertEquals(userId, saved.getUserId());
             assertEquals("chave-123", saved.getIdempotencyKey());
-            assertEquals(StatusTransactionEnum.PAID, saved.getStatus());
+            assertEquals(StatusTransactionEnum.PROCESSING, saved.getStatus());
             assertEquals(saved.getId(), response.id());
 
             verify(idempotencyService, times(1)).validateAndLock("chave-123");
             verify(transactionOutbox, times(1)).transactionChanged(saved);
-            verify(transactionOutboxEventsService, times(1)).publishTransactionCreatedEventIfPaid(saved);
+            verify(transactionOutboxEventsService, times(1)).publishTransactionCreatedEventIfProcessing(saved);
             verifyNoInteractions(transactionSchedulerService);
         }
 
@@ -217,7 +217,7 @@ public class TransactionServiceTest {
             assertEquals(StatusTransactionEnum.PENDING, saved.getStatus());
             verify(transactionSchedulerService, times(1)).schedule(saved.getId(), date);
             verify(transactionOutbox, times(1)).transactionChanged(saved);
-            verify(transactionOutboxEventsService, times(1)).publishTransactionCreatedEventIfPaid(saved);
+            verify(transactionOutboxEventsService, times(1)).publishTransactionCreatedEventIfProcessing(saved);
         }
 
         @Test
@@ -371,7 +371,7 @@ public class TransactionServiceTest {
         }
 
         @Test
-        @DisplayName("Deve pagar com a data de agora, tirar o agendamento e publicar os avisos")
+        @DisplayName("Deve pagar com a data de agora, deixar processando, tirar o agendamento e publicar os avisos")
         void shouldPayAPendingTransactionNow() {
             Transaction transaction = pending();
             stubAccountBalance(transaction.getAccountId());
@@ -380,13 +380,13 @@ public class TransactionServiceTest {
 
             transactionService.pay(transaction.getId());
 
-            assertEquals(StatusTransactionEnum.PAID, transaction.getStatus());
+            assertEquals(StatusTransactionEnum.PROCESSING, transaction.getStatus());
             assertFalse(transaction.isScheduled());
             assertFalse(transaction.getDate().isBefore(before));
             assertFalse(transaction.getDate().isAfter(LocalDateTime.now()));
             verify(transactionSchedulerService).cancelAfterCommit(transaction.getId());
             verify(transactionOutbox).transactionChanged(transaction);
-            verify(transactionOutboxEventsService).publishTransactionCreatedEventIfPaid(transaction);
+            verify(transactionOutboxEventsService).publishTransactionCreatedEventIfProcessing(transaction);
         }
 
         @Test
