@@ -37,6 +37,7 @@ public class TransactionValidator {
 
     public class UpdateValidations {
         public void validate(Transaction existing, UpdateTransactionDTO data) {
+            utils.checkIfIsNotProcessing(existing);
             utils.checkStatusBeforeChanging(existing);
             utils.validateNewAmount(existing, data);
             utils.validateNewAccountOwnership(existing, data);
@@ -48,6 +49,7 @@ public class TransactionValidator {
 
     public class DeleteValidations {
         public void validate(Transaction transaction) {
+            utils.checkIfIsNotProcessing(transaction);
             utils.checkIfIsNotInvoicePayment(transaction);
             utils.checkIfPurchaseIsNotPaid(transaction);
         }

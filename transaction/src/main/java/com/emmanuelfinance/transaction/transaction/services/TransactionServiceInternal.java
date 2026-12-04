@@ -85,11 +85,11 @@ public class TransactionServiceInternal {
         transaction.setUserId(data.userId());
         // guarda a fatura para poder desfazer o pagamento se a conta não for debitada
         transaction.setInvoiceId(data.invoiceId());
-        transaction.setStatus(StatusTransactionEnum.PAID);
+        transaction.setStatus(StatusTransactionEnum.PROCESSING);
         transaction.setIdempotencyKey(idempotencyKey);
 
         transactionRepository.save(transaction);
         transactionOutbox.transactionChanged(transaction);
-        transactionOutboxEventsService.publishInvoicePaymentCreatedEventIfPaid(transaction);
+        transactionOutboxEventsService.publishInvoicePaymentCreatedEventIfProcessing(transaction);
     }
 }

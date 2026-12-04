@@ -43,9 +43,10 @@ public class PaymentService {
     // a conta não foi debitada: a fatura volta a dever o valor e o limite devolvido sai de novo
     @Transactional
     public void revertPayment(InvoicePaymentFailedEvent event) {
-        if (!processedEventService.register(event.eventId())) {
+        if (processedEventService.alreadyProcessed(event.eventId())) {
             return;
         }
+        processedEventService.markAsProcessed(event.eventId());
 
         // o cartão é travado antes da fatura, na mesma ordem das compras, para um não travar o outro
         CreditCard creditCard = creditCardSelector.getCreditCardByIdWithLock(event.creditCardId());

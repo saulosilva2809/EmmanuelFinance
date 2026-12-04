@@ -14,25 +14,51 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ProcessedEventService {
 
+    private static final String COUNT_EVENT = "SELECT COUNT(*) FROM processed_event WHERE event_id = ?";
+    private static final String INSERT_EVENT = "INSERT INTO processed_event (event_id, processed_at) VALUES (?, ?)";
+
     private final JdbcTemplate jdbcTemplate;
 
-    // devolve falso quando o aviso já foi tratado. o registro entra na mesma transação da mudança, então um erro
-    // desfaz os dois, e a chave primária barra duas entregas ao mesmo tempo
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean register(UUID eventId) {
-        // aviso antigo, publicado antes de existir o id
+    /**
+     * Pergunta se um aviso do Kafka já foi tratado antes.
+     *
+     * <p>Como usar: chame antes de processar o aviso. Se devolver verdadeiro, ignore o aviso. Se devolver falso,
+     * processe e chame {@link #markAsProcessed(UUID)} na mesma transação.
+     *
+     * @param eventId identificador do aviso
+     *
+     * @return verdadeiro quando o aviso já foi tratado; falso quando é novo (ou antigo, enviado sem id)
+     */
+    public boolean alreadyProcessed(UUID eventId) {
+        // aviso antigo, enviado antes de existir o id: não dá para saber se repetiu, então conta como novo
         if (eventId == null) {
-            return true;
-        }
-
-        Integer found = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM processed_event WHERE event_id = ?", Integer.class, eventId);
-        if (found != null && found > 0) {
             return false;
         }
 
-        jdbcTemplate.update("INSERT INTO processed_event (event_id, processed_at) VALUES (?, ?)",
-                eventId, Timestamp.valueOf(LocalDateTime.now()));
-        return true;
+        Integer total = jdbcTemplate.queryForObject(COUNT_EVENT, Integer.class, eventId);
+        return total != null && total > 0;
+    }
+
+    /**
+     * Anota que um aviso do Kafka foi tratado, para ele não ser tratado de novo.
+     *
+     * <p>Regras:
+     * <ul>
+     *     <li>Roda dentro da transação da mudança: se algo der errado, a mudança e a anotação voltam juntas
+     *     e o aviso pode ser tentado outra vez</li>
+     *     <li>Se duas entregas do mesmo aviso chegarem ao mesmo tempo, a chave primária deixa só uma gravar
+     *     e a outra falha e é refeita</li>
+     *     <li>Aviso antigo, sem id, não é anotado</li>
+     * </ul>
+     *
+     * @param eventId identificador do aviso
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void markAsProcessed(UUID eventId) {
+        if (eventId == null) {
+            return;
+        }
+
+        jdbcTemplate.update(INSERT_EVENT, eventId, Timestamp.valueOf(LocalDateTime.now()));
     }
 }

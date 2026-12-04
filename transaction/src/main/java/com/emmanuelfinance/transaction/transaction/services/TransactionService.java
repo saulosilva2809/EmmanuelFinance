@@ -38,12 +38,12 @@ public class TransactionService {
     private final TransactionSchedulerService transactionSchedulerService;
     private final TransactionOutbox transactionOutbox;
 
-    // transação agendada espera a data (pendente); a que não é agendada já nasce paga
+    // transação agendada espera a data (pendente); a que não é agendada nasce processando, até a conta ou o cartão confirmar
     private void setTransactionStatus(Transaction transaction) {
         if (Boolean.TRUE.equals(transaction.isScheduled())) {
             transaction.setStatus(StatusTransactionEnum.PENDING);
         } else {
-            transaction.setStatus(StatusTransactionEnum.PAID);
+            transaction.setStatus(StatusTransactionEnum.PROCESSING);
         }
     }
 
@@ -80,7 +80,7 @@ public class TransactionService {
         }
 
         // só transação paga avisa os outros serviços; a agendada avisa quando for executada
-        transactionOutboxEventsService.publishTransactionCreatedEventIfPaid(savedTransaction);
+        transactionOutboxEventsService.publishTransactionCreatedEventIfProcessing(savedTransaction);
         return transactionMapper.toResponseDTO(savedTransaction);
     }
 
@@ -157,9 +157,7 @@ public class TransactionService {
 
         transactionValidator.pay.validate(transaction);
 
-        // a data passa a ser a do pagamento, e é por ela que o cartão escolhe a fatura.
-        // quando a pessoa lançou continua guardado na data de criação
-        transaction.setStatus(StatusTransactionEnum.PAID);
+        transaction.setStatus(StatusTransactionEnum.PROCESSING);
         transaction.setScheduled(false);
         transaction.setDate(LocalDateTime.now());
         transactionSchedulerService.cancelAfterCommit(transactionId);
@@ -170,6 +168,6 @@ public class TransactionService {
         transactionOutbox.transactionChanged(updatedTransaction);
 
         // publica um evento no kafka avisando que uma transação foi paga
-        transactionOutboxEventsService.publishTransactionCreatedEventIfPaid(updatedTransaction);
+        transactionOutboxEventsService.publishTransactionCreatedEventIfProcessing(updatedTransaction);
     }
 }

@@ -54,6 +54,25 @@ public class TransactionValidatorUtils {
         }
     }
 
+    /**
+     * Verifica se a conta ou o cartão já terminou de aplicar a transação.
+     *
+     * <p>Regras:
+     * <ul>
+     *     <li>Uma transação PROCESSING ainda não teve o valor confirmado pela conta ou pelo cartão</li>
+     *     <li>Alterar ou excluir nesse momento desfaria um valor que talvez nunca tenha sido aplicado</li>
+     * </ul>
+     *
+     * @param transaction a transação a ser verificada
+     *
+     * @throws TransactionDomainException caso o status seja PROCESSING
+     */
+    public void checkIfIsNotProcessing(Transaction transaction) {
+        if (transaction.getStatus() == StatusTransactionEnum.PROCESSING) {
+            throw new TransactionDomainException(TransactionErrorCode.TRANSACTION_STILL_PROCESSING);
+        }
+    }
+
     // ---------------------------------------------------------------- valor e parcelas
 
     /**

@@ -24,6 +24,13 @@ public class TransferSelector {
         return transfer;
     }
 
+    public Transfer getTransferByIdForUpdate(UUID transferId) {
+        Transfer transfer = transferRepository.findByIdForUpdate(transferId)
+                .orElseThrow(() -> new TransferDomainException(TransferErrorCode.TRANSFER_NOT_FOUND));
+
+        return transfer;
+    }
+
     public Transfer getTransferByIdIncludingDeleted(UUID transferId) {
         UUID userId = securityUtils.getCurrentUserId();
 

@@ -44,6 +44,8 @@ com JWT), OpenFeign, MapStruct, Lombok, JUnit e Docker Compose.
   registrado na mesma transação do dado e entregue em seguida, sem se perder se algo estiver fora do ar.
 - **Consistência entre serviços:** eventos repetidos são ignorados; quando uma operação falha, ela é tentada de novo,
   enviada para uma fila de mensagens mortas e desfeita no serviço de origem.
+- **Confirmação do saldo:** transações e transferências novas ficam como "processando" e só aparecem como pagas depois
+  que o dono do saldo ou do limite confirma.
 - **Cache** no Redis para as consultas.
 - **Segurança:** todo acesso exige um token emitido pelo Keycloak, e cada pessoa só enxerga os próprios dados.
 

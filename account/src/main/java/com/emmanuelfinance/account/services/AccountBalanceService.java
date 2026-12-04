@@ -1,6 +1,7 @@
 package com.emmanuelfinance.account.services;
 
 import com.emmanuelfinance.account.Account;
+import com.emmanuelfinance.account.outbox.OutboxService;
 import com.emmanuelfinance.account.utils.AccountBalanceUtils;
 import com.emmanuelfinance.account.dto.LockedAccountsDto;
 import com.emmanuelfinance.shared.modules.transaction.transaction.enums.StatusTransactionEnum;
@@ -31,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AccountBalanceService {
 
     private final AccountBalanceUtils utils;
+    private final OutboxService outboxService;
 
     /**
      * Aplica no saldo uma transação criada.
@@ -38,6 +40,7 @@ public class AccountBalanceService {
      * <p>Regras:
      * <ul>
      *     <li>Receita soma no saldo e despesa subtrai</li>
+     *     <li>Depois de aplicar, o transaction é avisado de que o saldo mudou, para marcar a transação como paga</li>
      * </ul>
      *
      * @param event aviso da transação criada
@@ -54,6 +57,9 @@ public class AccountBalanceService {
         utils.apply(account, event.amount(), event.type());
         utils.checkBalances(locked);
         utils.saveAndRecordChange(account);
+
+        // vai na mesma transação do saldo: ou o saldo e a confirmação são gravados juntos, ou nenhum dos dois
+        outboxService.transactionConfirmed(event.transactionId());
     }
 
     /**
@@ -145,6 +151,7 @@ public class AccountBalanceService {
      * <p>Regras:
      * <ul>
      *     <li>O valor sai da conta de origem e entra na conta de destino</li>
+     *     <li>Depois de mover, o transaction é avisado de que os saldos mudaram, para marcar a transferência como paga</li>
      * </ul>
      *
      * @param event aviso da transferência criada
@@ -162,6 +169,9 @@ public class AccountBalanceService {
         utils.moveBetween(sourceAccount, destinationAccount, event.amount());
         utils.checkBalances(locked);
         utils.saveAll(sourceAccount, destinationAccount);
+
+        // vai na mesma transação dos saldos: ou a movimentação e a confirmação são gravadas juntas, ou nenhuma
+        outboxService.transferConfirmed(event.transferId());
     }
 
     /**

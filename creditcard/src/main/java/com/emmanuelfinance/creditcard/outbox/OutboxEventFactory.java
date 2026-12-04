@@ -12,7 +12,9 @@ import com.emmanuelfinance.creditcard.outbox.enums.CreditCardOutboxEventType;
 import com.emmanuelfinance.creditcard.outbox.enums.InvoiceItemOutboxEventType;
 import com.emmanuelfinance.creditcard.outbox.enums.InvoiceOutboxEventType;
 import com.emmanuelfinance.creditcard.outbox.enums.PaymentOutboxEventType;
+import com.emmanuelfinance.creditcard.outbox.enums.TransactionOutboxEventType;
 import com.emmanuelfinance.shared.modules.payment.InvoicePaymentDTO;
+import com.emmanuelfinance.shared.modules.transaction.transaction.kafka.dto.TransactionConfirmedEvent;
 import com.emmanuelfinance.shared.outbox.enums.OutboxEventType;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +33,11 @@ public class OutboxEventFactory {
 
     public OutboxEvent createdInvoicePayment(InvoicePaymentDTO invoicePaymentDTO) {
         return create(PaymentOutboxEventType.INVOICE_PAYMENT, invoicePaymentDTO.accountId(), invoicePaymentDTO);
+    }
+
+    public OutboxEvent transactionConfirmedEvent(UUID transactionId) {
+        TransactionConfirmedEvent event = new TransactionConfirmedEvent(transactionId, UUID.randomUUID());
+        return create(TransactionOutboxEventType.TRANSACTION_CONFIRMED, transactionId, event);
     }
 
     public OutboxEvent creditCardSnapshot(CreditCard creditCard, boolean deleted) {

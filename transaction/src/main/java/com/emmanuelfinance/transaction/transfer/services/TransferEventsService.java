@@ -19,8 +19,9 @@ public class TransferEventsService {
 
     private final TransferOutbox transferOutbox;
 
-    public void publishCreatedIfPaid(Transfer transfer) {
-        if (isPaid(transfer)) {
+    // a criada ainda está processando: é este aviso que faz o account mover o dinheiro e confirmar
+    public void publishCreatedIfProcessing(Transfer transfer) {
+        if (transfer.getStatus() == StatusTransactionEnum.PROCESSING) {
             transferOutbox.transferCreatedEvent(new TransferCreatedEventDTO(
                     transfer.getId(),
                     transfer.getSourceAccountId(),

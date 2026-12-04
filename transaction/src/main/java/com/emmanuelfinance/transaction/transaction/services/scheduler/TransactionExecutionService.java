@@ -46,8 +46,9 @@ public class TransactionExecutionService {
             return;
         }
 
-        // um erro aqui desfaz tudo, a transação continua pendente e a varredura tenta de novo
-        transaction.setStatus(StatusTransactionEnum.PAID);
+        // vira processando e não paga: quem confirma é a conta ou o cartão. um erro aqui desfaz tudo, a transação
+        // continua pendente e a varredura tenta de novo
+        transaction.setStatus(StatusTransactionEnum.PROCESSING);
         // grava na hora para a data de atualização já ir preenchida na foto do outbox
         transactionRepository.saveAndFlush(transaction);
 
@@ -55,6 +56,6 @@ public class TransactionExecutionService {
         transactionOutbox.transactionChanged(transaction);
 
         // publica evento no kafka
-        transactionOutboxEventsService.publishTransactionCreatedEventIfPaid(transaction);
+        transactionOutboxEventsService.publishTransactionCreatedEventIfProcessing(transaction);
     }
 }

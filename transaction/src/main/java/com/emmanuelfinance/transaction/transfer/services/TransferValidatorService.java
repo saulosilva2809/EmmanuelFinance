@@ -50,6 +50,13 @@ public class TransferValidatorService {
         }
     }
 
+    // enquanto o account não responde não se sabe se o dinheiro saiu, então não dá para mudar nem desfazer
+    private void validateNotProcessing(Transfer transfer) {
+        if (transfer.getStatus() == StatusTransactionEnum.PROCESSING) {
+            throw new TransferDomainException(TransferErrorCode.TRANSFER_STILL_PROCESSING);
+        }
+    }
+
     public class CreateMethodValidations {
         public void validate(CreateTransferDTO data) {
             validatePositiveValue(data.amount());
@@ -62,6 +69,8 @@ public class TransferValidatorService {
 
     public class UpdateMethodValidations {
         public void validate(Transfer entity, UpdateTransferDTO data) {
+            validateNotProcessing(entity);
+
             // a que falhou nunca saiu do papel, então não há o que alterar
             if (entity.getStatus() == StatusTransactionEnum.FAILED) {
                 throw new TransferDomainException(TransferErrorCode.FAILED_TRANSFER_CANNOT_BE_CHANGED);
@@ -104,6 +113,8 @@ public class TransferValidatorService {
 
     public class DeleteMethodValidations {
         public void validate(Transfer entity) {
+            validateNotProcessing(entity);
+
             // excluir tira o dinheiro de volta do destino, que precisa ainda ter o valor
             if (entity.getStatus() == StatusTransactionEnum.PAID) {
                 validateBalance(balanceOf(entity.getDestinationAccountId()), entity.getAmount());

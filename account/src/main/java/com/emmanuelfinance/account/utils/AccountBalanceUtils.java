@@ -44,12 +44,13 @@ public class AccountBalanceUtils {
      * @return verdadeiro quando o aviso já foi tratado e deve ser ignorado
      */
     public boolean alreadyProcessed(UUID eventId) {
-        if (processedEventService.register(eventId)) {
-            return false;
+        if (processedEventService.alreadyProcessed(eventId)) {
+            log.warn("Aviso {} já processado, ignorado.", eventId);
+            return true;
         }
 
-        log.warn("Aviso {} já processado, ignorado.", eventId);
-        return true;
+        processedEventService.markAsProcessed(eventId);
+        return false;
     }
 
     /**

@@ -40,15 +40,21 @@ public class CreditCardBalanceKafkaService {
 
         // pega o cartão
         CreditCard creditCard = creditCardSelector.getCreditCardByIdWithLock(event.creditCardId());
+
         // tira do limite, ou recusa se não couber
         utils.takeFromLimit(creditCard, event.amount());
 
         // salva no postgres
         creditCardRepository.saveAndFlush(creditCard);
+
         // salva no outbox para executar ações posteriores e salvar no mongo
         outboxService.creditCardChanged(creditCard);
+
         // cria ou procura uma fatura referente ao mes da transação criada
         invoiceService.findOrCreate(event);
+
+        // evento de transação confirmada
+        outboxService.transactionConfirmed(event.transactionId());
     }
 
     // altera o limite disponível no cartão após deletar uma transação
