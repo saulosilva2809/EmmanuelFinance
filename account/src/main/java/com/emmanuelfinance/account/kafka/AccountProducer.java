@@ -2,8 +2,10 @@ package com.emmanuelfinance.account.kafka;
 
 import com.emmanuelfinance.shared.kafka.KafkaFailureHandler;
 import com.emmanuelfinance.shared.modules.account.dto.AccountEventDTO;
+import com.emmanuelfinance.shared.modules.transaction.transaction.kafka.dto.TransactionConfirmedEvent;
 import com.emmanuelfinance.shared.modules.transaction.transaction.kafka.dto.TransactionEvent;
 import com.emmanuelfinance.shared.modules.transaction.transaction.kafka.dto.TransactionFailedEvent;
+import com.emmanuelfinance.shared.modules.transaction.transfer.kafka.dto.TransferConfirmedEvent;
 import com.emmanuelfinance.shared.modules.transaction.transfer.kafka.dto.TransferEvent;
 import com.emmanuelfinance.shared.modules.transaction.transfer.kafka.dto.TransferFailedEvent;
 import lombok.RequiredArgsConstructor;
@@ -22,7 +24,9 @@ public class AccountProducer implements KafkaFailureHandler {
     private final KafkaTemplate<String, Object> kafkaTemplate;
 
     private static final String ACCOUNT_EVENTS_TOPIC = "account-events";
+    private static final String TRANSACTION_CONFIRMED_TOPIC = "transaction-confirmed-topic";
     private static final String TRANSACTION_FAILED_TOPIC = "transaction-failed-topic";
+    private static final String TRANSFER_CONFIRMED_TOPIC = "transfer-confirmed-topic";
     private static final String TRANSFER_FAILED_TOPIC = "transfer-failed-topic";
     private static final long KAFKA_TIMEOUT_SECONDS = 5;
 
@@ -39,6 +43,16 @@ public class AccountProducer implements KafkaFailureHandler {
     public void publishAccountRestored(AccountEventDTO event) {
         log.info("Publicando evento de restauração de conta no Kafka ID: {}", event.accountId());
         send(ACCOUNT_EVENTS_TOPIC, event.accountId(), event);
+    }
+
+    public void publishTransactionConfirmed(TransactionConfirmedEvent event) {
+        log.info("Publicando confirmação da transação no Kafka ID: {}", event.transactionId());
+        send(TRANSACTION_CONFIRMED_TOPIC, event.transactionId(), event);
+    }
+
+    public void publishTransferConfirmed(TransferConfirmedEvent event) {
+        log.info("Publicando confirmação da transferência no Kafka ID: {}", event.transferId());
+        send(TRANSFER_CONFIRMED_TOPIC, event.transferId(), event);
     }
 
     @Override

@@ -34,6 +34,10 @@ public enum TransactionErrorCode {
             HttpStatus.UNPROCESSABLE_ENTITY,
             "You can't change a transaction with a FAILED status."
     ),
+    TRANSACTION_STILL_PROCESSING(
+            HttpStatus.CONFLICT,
+            "You can't change or delete a transaction that is still being processed."
+    ),
 
     // schedule
     TRANSACTION_SCHEDULED_IN_THE_PAST(

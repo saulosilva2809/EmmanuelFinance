@@ -2,8 +2,10 @@ package com.emmanuelfinance.transaction.transaction.kafka;
 
 import com.emmanuelfinance.shared.enums.FailedOperationEnum;
 import com.emmanuelfinance.shared.modules.payment.InvoicePaymentDTO;
+import com.emmanuelfinance.shared.modules.transaction.transaction.kafka.dto.TransactionConfirmedEvent;
 import com.emmanuelfinance.shared.modules.transaction.transaction.kafka.dto.TransactionFailedEvent;
 import com.emmanuelfinance.transaction.transaction.kafka.TransactionListener;
+import com.emmanuelfinance.transaction.transaction.services.TransactionConfirmationService;
 import com.emmanuelfinance.transaction.transaction.services.TransactionFailureService;
 import com.emmanuelfinance.transaction.transaction.services.TransactionServiceInternal;
 import org.junit.jupiter.api.DisplayName;
@@ -29,8 +31,34 @@ public class TransactionListenerTest {
     @Mock
     private TransactionServiceInternal transactionServiceInternal;
 
+    @Mock
+    private TransactionConfirmationService transactionConfirmationService;
+
     @InjectMocks
     private TransactionListener transactionListener;
+
+    @Nested
+    @DisplayName("Cenários do handleTransactionConfirmed")
+    class TransactionConfirmedTests {
+
+        private final TransactionConfirmedEvent event = new TransactionConfirmedEvent(UUID.randomUUID(), UUID.randomUUID());
+
+        @Test
+        @DisplayName("Deve delegar o aviso de confirmação ao service")
+        void shouldDelegateToTheService() {
+            transactionListener.handleTransactionConfirmed(event);
+
+            verify(transactionConfirmationService).confirm(event);
+        }
+
+        @Test
+        @DisplayName("Deve deixar o erro subir, para o Kafka tratar a mensagem")
+        void shouldPropagateTheError() {
+            doThrow(new IllegalStateException("falhou")).when(transactionConfirmationService).confirm(event);
+
+            assertThrows(IllegalStateException.class, () -> transactionListener.handleTransactionConfirmed(event));
+        }
+    }
 
     @Nested
     @DisplayName("Cenários do handleTransactionFailed")

@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.UUID;
 
 
 @Slf4j
@@ -57,12 +58,21 @@ public class OutboxService {
         register(outboxEventFactory.accountSnapshot(account, false));
     }
 
+    public void transactionConfirmed(UUID transactionId) {
+        // roda na mesma transação que mexeu no saldo: se o saldo não for gravado, a confirmação também não é
+        register(outboxEventFactory.transactionConfirmedEvent(transactionId));
+    }
+
+    public void transferConfirmed(UUID transferId) {
+        register(outboxEventFactory.transferConfirmedEvent(transferId));
+    }
+
     private void register(OutboxEvent... outboxEvents) {
         // salva os eventos no Outbox
         outboxEventRepository.saveAll(List.of(outboxEvents));
 
         for (OutboxEvent outboxEvent : outboxEvents) {
-            log.debug("Outbox: {} registrado para a conta {} (aguardando o commit)",
+            log.debug("Outbox: {} registrado para o id {} (aguardando o commit)",
                     outboxEvent.getType(), outboxEvent.getAggregateId());
         }
 

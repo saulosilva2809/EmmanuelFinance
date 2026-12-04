@@ -42,16 +42,16 @@ public class TransactionOutboxEventsServiceTest {
     }
 
     @Nested
-    @DisplayName("Cenários do publishTransactionCreatedEventIfPaid")
+    @DisplayName("Cenários do publishTransactionCreatedEventIfProcessing")
     class CreatedTests {
 
         @Test
-        @DisplayName("Deve publicar o evento com os dados da transação quando estiver PAID")
-        void shouldPublishWhenPaid() {
+        @DisplayName("Deve publicar o evento com os dados da transação quando estiver PROCESSING")
+        void shouldPublishWhenProcessing() {
             LocalDateTime date = LocalDateTime.of(2026, 10, 5, 10, 0);
-            Transaction transaction = transaction(StatusTransactionEnum.PAID, date);
+            Transaction transaction = transaction(StatusTransactionEnum.PROCESSING, date);
 
-            transactionOutboxEventsService.publishTransactionCreatedEventIfPaid(transaction);
+            transactionOutboxEventsService.publishTransactionCreatedEventIfProcessing(transaction);
 
             ArgumentCaptor<TransactionCreatedEvent> captor = ArgumentCaptor.forClass(TransactionCreatedEvent.class);
             verify(transactionOutbox, times(1)).transactionCreatedEvent(captor.capture());
@@ -64,17 +64,17 @@ public class TransactionOutboxEventsServiceTest {
             assertEquals(transaction.getAmount(), event.amount());
             assertEquals(transaction.getInstallmentsCount(), event.installmentsCount());
             assertEquals(TypeTransactionEnum.EXPENSE, event.type());
-            assertEquals(StatusTransactionEnum.PAID, event.status());
+            assertEquals(StatusTransactionEnum.PROCESSING, event.status());
             assertEquals(date, event.date());
         }
 
         @Test
         @DisplayName("Deve usar a data atual quando a transação não tiver data")
         void shouldUseNowWhenDateIsNull() {
-            Transaction transaction = transaction(StatusTransactionEnum.PAID, null);
+            Transaction transaction = transaction(StatusTransactionEnum.PROCESSING, null);
             LocalDateTime before = LocalDateTime.now();
 
-            transactionOutboxEventsService.publishTransactionCreatedEventIfPaid(transaction);
+            transactionOutboxEventsService.publishTransactionCreatedEventIfProcessing(transaction);
 
             ArgumentCaptor<TransactionCreatedEvent> captor = ArgumentCaptor.forClass(TransactionCreatedEvent.class);
             verify(transactionOutbox).transactionCreatedEvent(captor.capture());
@@ -83,10 +83,11 @@ public class TransactionOutboxEventsServiceTest {
         }
 
         @Test
-        @DisplayName("Não deve publicar quando a transação estiver PENDING ou FAILED")
-        void shouldNotPublishWhenNotPaid() {
-            transactionOutboxEventsService.publishTransactionCreatedEventIfPaid(transaction(StatusTransactionEnum.PENDING, null));
-            transactionOutboxEventsService.publishTransactionCreatedEventIfPaid(transaction(StatusTransactionEnum.FAILED, null));
+        @DisplayName("Não deve publicar quando a transação estiver PENDING, PAID ou FAILED")
+        void shouldNotPublishWhenNotProcessing() {
+            transactionOutboxEventsService.publishTransactionCreatedEventIfProcessing(transaction(StatusTransactionEnum.PENDING, null));
+            transactionOutboxEventsService.publishTransactionCreatedEventIfProcessing(transaction(StatusTransactionEnum.FAILED, null));
+            transactionOutboxEventsService.publishTransactionCreatedEventIfProcessing(transaction(StatusTransactionEnum.PAID, null));
 
             verifyNoInteractions(transactionOutbox);
         }
@@ -193,16 +194,16 @@ public class TransactionOutboxEventsServiceTest {
     }
 
     @Nested
-    @DisplayName("Cenários do publishInvoicePaymentCreatedEventIfPaid")
+    @DisplayName("Cenários do publishInvoicePaymentCreatedEventIfProcessing")
     class InvoicePaymentCreatedTests {
 
         @Test
-        @DisplayName("Deve publicar no tópico de pagamento de fatura com os dados da transação quando estiver PAID")
-        void shouldPublishInvoicePaymentWhenPaid() {
-            Transaction transaction = transaction(StatusTransactionEnum.PAID, LocalDateTime.of(2026, 10, 5, 10, 0));
+        @DisplayName("Deve publicar no tópico de pagamento de fatura com os dados da transação quando estiver PROCESSING")
+        void shouldPublishInvoicePaymentWhenProcessing() {
+            Transaction transaction = transaction(StatusTransactionEnum.PROCESSING, LocalDateTime.of(2026, 10, 5, 10, 0));
             transaction.setCreditCardId(UUID.randomUUID());
 
-            transactionOutboxEventsService.publishInvoicePaymentCreatedEventIfPaid(transaction);
+            transactionOutboxEventsService.publishInvoicePaymentCreatedEventIfProcessing(transaction);
 
             ArgumentCaptor<TransactionCreatedEvent> captor = ArgumentCaptor.forClass(TransactionCreatedEvent.class);
             verify(transactionOutbox, times(1)).invoicePaymentCreatedEvent(captor.capture());
@@ -215,14 +216,15 @@ public class TransactionOutboxEventsServiceTest {
             assertEquals(transaction.getUserId(), event.userId());
             assertEquals(transaction.getAmount(), event.amount());
             assertEquals(TypeTransactionEnum.EXPENSE, event.type());
-            assertEquals(StatusTransactionEnum.PAID, event.status());
+            assertEquals(StatusTransactionEnum.PROCESSING, event.status());
         }
 
         @Test
-        @DisplayName("Não deve publicar quando a transação não estiver PAID")
-        void shouldNotPublishWhenNotPaid() {
-            transactionOutboxEventsService.publishInvoicePaymentCreatedEventIfPaid(transaction(StatusTransactionEnum.PENDING, null));
-            transactionOutboxEventsService.publishInvoicePaymentCreatedEventIfPaid(transaction(StatusTransactionEnum.FAILED, null));
+        @DisplayName("Não deve publicar quando a transação não estiver PROCESSING")
+        void shouldNotPublishWhenNotProcessing() {
+            transactionOutboxEventsService.publishInvoicePaymentCreatedEventIfProcessing(transaction(StatusTransactionEnum.PENDING, null));
+            transactionOutboxEventsService.publishInvoicePaymentCreatedEventIfProcessing(transaction(StatusTransactionEnum.FAILED, null));
+            transactionOutboxEventsService.publishInvoicePaymentCreatedEventIfProcessing(transaction(StatusTransactionEnum.PAID, null));
 
             verifyNoInteractions(transactionOutbox);
         }

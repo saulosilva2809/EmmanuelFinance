@@ -7,6 +7,8 @@ import com.emmanuelfinance.transaction.transaction.TransactionMapper;
 import com.emmanuelfinance.transaction.transaction.TransactionRepository;
 import com.emmanuelfinance.transaction.transaction.TransactionSelector;
 import com.emmanuelfinance.transaction.transaction.TransactionTestDataBuilder;
+import com.emmanuelfinance.transaction.transaction.exceptions.TransactionDomainException;
+import com.emmanuelfinance.transaction.transaction.exceptions.TransactionErrorCode;
 import com.emmanuelfinance.transaction.transaction.outbox.TransactionOutbox;
 import com.emmanuelfinance.transaction.transaction.services.scheduler.TransactionSchedulerService;
 import com.emmanuelfinance.transaction.transaction.validators.TransactionValidator;
@@ -29,6 +31,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.LocalDateTime;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -36,12 +39,13 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.when;
 
 // usa um banco de verdade, com um tempo de espera pela trava maior que o do teste (EF-85)
@@ -94,6 +98,7 @@ class TransactionServiceConcurrencyTest {
     @BeforeEach
     void setUp() {
         when(securityUtils.getCurrentUserId()).thenReturn(userId);
+        doCallRealMethod().when(utils).checkIfIsNotProcessing(any());
     }
 
     @AfterEach
@@ -129,8 +134,8 @@ class TransactionServiceConcurrencyTest {
     }
 
     @Test
-    @DisplayName("Deve esperar o pagamento terminar antes de excluir, e excluir a transação já paga")
-    void shouldMakeTheDeletionWaitForThePayment() throws Exception {
+    @DisplayName("Deve esperar o pagamento terminar antes de excluir, e recusar porque ficou processando")
+    void shouldMakeTheDeletionWaitForThePaymentAndRefuseIt() throws Exception {
         UUID id = savedPendingTransaction();
         CountDownLatch paid = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
@@ -139,15 +144,13 @@ class TransactionServiceConcurrencyTest {
         assertTrue(paid.await(5, TimeUnit.SECONDS));
         Future<?> deletion = executor.submit(() -> transactionService.delete(id));
 
-        assertWaitsUntilReleased(deletion, release, payment);
-
-        // se não esperasse, a exclusão leria a transação ainda pendente
-        verify(utils).checkIfPurchaseIsNotPaid(argThat(transaction -> transaction.getStatus() == StatusTransactionEnum.PAID));
+        // se não esperasse, a exclusão leria a transação ainda pendente e passaria
+        assertWaitsAndIsRefusedForProcessing(deletion, release, payment);
     }
 
     @Test
-    @DisplayName("Deve esperar o pagamento terminar antes de alterar, e alterar a transação já paga")
-    void shouldMakeTheUpdateWaitForThePayment() throws Exception {
+    @DisplayName("Deve esperar o pagamento terminar antes de alterar, e recusar porque ficou processando")
+    void shouldMakeTheUpdateWaitForThePaymentAndRefuseIt() throws Exception {
         UUID id = savedPendingTransaction();
         CountDownLatch paid = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
@@ -156,10 +159,7 @@ class TransactionServiceConcurrencyTest {
         assertTrue(paid.await(5, TimeUnit.SECONDS));
         Future<?> update = executor.submit(() -> transactionService.update(id, TransactionTestDataBuilder.updateDTO()));
 
-        assertWaitsUntilReleased(update, release, payment);
-
-        verify(utils).validateNewAmount(
-                argThat(transaction -> transaction.getStatus() == StatusTransactionEnum.PAID), any());
+        assertWaitsAndIsRefusedForProcessing(update, release, payment);
     }
 
     @Test
@@ -184,6 +184,18 @@ class TransactionServiceConcurrencyTest {
 
         // se não esperasse, a restauração leria a transação ainda ativa
         assertTrue(wasDeletedWhenValidated.get());
+    }
+
+    private void assertWaitsAndIsRefusedForProcessing(Future<?> operation, CountDownLatch release, Future<?> holder)
+            throws Exception {
+        assertThrows(TimeoutException.class, () -> operation.get(500, TimeUnit.MILLISECONDS));
+
+        release.countDown();
+        holder.get(5, TimeUnit.SECONDS);
+        ExecutionException refused = assertThrows(ExecutionException.class, () -> operation.get(5, TimeUnit.SECONDS));
+
+        TransactionDomainException cause = assertInstanceOf(TransactionDomainException.class, refused.getCause());
+        assertEquals(TransactionErrorCode.TRANSACTION_STILL_PROCESSING.getMessage(), cause.getMessage());
     }
 
     private void await(CountDownLatch latch) {

@@ -107,8 +107,8 @@ class TransferServiceTest {
     class Create {
 
         @Test
-        @DisplayName("Deve gravar a transferência como paga e registrar os avisos do outbox")
-        void shouldCreateAPaidTransferAndRegisterTheOutboxEvents() {
+        @DisplayName("Deve gravar a transferência como processando e registrar os avisos do outbox")
+        void shouldCreateAProcessingTransferAndRegisterTheOutboxEvents() {
             UUID userId = UUID.randomUUID();
             CreateTransferDTO data = createData("50.00");
             when(securityUtils.getCurrentUserId()).thenReturn(userId);
@@ -120,10 +120,10 @@ class TransferServiceTest {
             transferService.create(data);
 
             verify(idempotencyService).validateAndLock(IDEMPOTENCY_KEY);
-            verify(transferRepository).save(argThat(transfer -> transfer.getStatus() == StatusTransactionEnum.PAID
+            verify(transferRepository).save(argThat(transfer -> transfer.getStatus() == StatusTransactionEnum.PROCESSING
                     && userId.equals(transfer.getUserId()) && IDEMPOTENCY_KEY.equals(transfer.getIdempotencyKey())));
             verify(transferOutbox).transferChanged(any(Transfer.class));
-            verify(transferEventsService).publishCreatedIfPaid(any(Transfer.class));
+            verify(transferEventsService).publishCreatedIfProcessing(any(Transfer.class));
         }
 
         @Test
@@ -177,7 +177,7 @@ class TransferServiceTest {
                 verify(idempotencyService, times(2)).validateAndLock(IDEMPOTENCY_KEY);
                 verify(transferRepository, times(2)).save(argThat(transfer ->
                         IDEMPOTENCY_KEY.equals(transfer.getIdempotencyKey())));
-                verify(transferEventsService, times(2)).publishCreatedIfPaid(any(Transfer.class));
+                verify(transferEventsService, times(2)).publishCreatedIfProcessing(any(Transfer.class));
             }
         }
     }

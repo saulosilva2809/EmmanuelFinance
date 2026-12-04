@@ -32,11 +32,12 @@ public class CreditCardBalanceKafkaUtils {
 
     // o kafka pode entregar o mesmo aviso mais de uma vez, e o limite e a fatura só podem mudar na primeira
     public boolean alreadyProcessed(UUID eventId) {
-        if (processedEventService.register(eventId)) {
-            return false;
+        if (processedEventService.alreadyProcessed(eventId)) {
+            log.warn("Aviso {} já processado, ignorado.", eventId);
+            return true;
         }
 
-        log.warn("Aviso {} já processado, ignorado.", eventId);
-        return true;
+        processedEventService.markAsProcessed(eventId);
+        return false;
     }
 }

@@ -5,6 +5,8 @@ import com.emmanuelfinance.account.outbox.enums.AccountOutboxEventType;
 import com.emmanuelfinance.account.query.AccountDocument;
 import com.emmanuelfinance.account.query.AccountProjector;
 import com.emmanuelfinance.shared.modules.account.dto.AccountEventDTO;
+import com.emmanuelfinance.shared.modules.transaction.transaction.kafka.dto.TransactionConfirmedEvent;
+import com.emmanuelfinance.shared.modules.transaction.transfer.kafka.dto.TransferConfirmedEvent;
 import com.emmanuelfinance.shared.outbox.BaseOutboxEvent;
 import com.emmanuelfinance.shared.outbox.OutboxDispatcher;
 import com.emmanuelfinance.shared.outbox.enums.OutboxEventType;
@@ -23,7 +25,9 @@ public class AccountOutboxDispatcher implements OutboxDispatcher {
             AccountOutboxEventType.ACCOUNT_CREATED,
             AccountOutboxEventType.ACCOUNT_DELETED,
             AccountOutboxEventType.ACCOUNT_RESTORED,
-            AccountOutboxEventType.ACCOUNT_CHANGED
+            AccountOutboxEventType.ACCOUNT_CHANGED,
+            AccountOutboxEventType.TRANSACTION_CONFIRMED,
+            AccountOutboxEventType.TRANSFER_CONFIRMED
     );
 
     private final AccountProducer accountProducer;
@@ -48,6 +52,10 @@ public class AccountOutboxDispatcher implements OutboxDispatcher {
                 AccountDocument snapshot = objectMapper.treeToValue(outboxEvent.getPayload(), AccountDocument.class);
                 accountProjector.project(snapshot);
             }
+            case AccountOutboxEventType.TRANSACTION_CONFIRMED -> accountProducer.publishTransactionConfirmed(
+                    objectMapper.treeToValue(outboxEvent.getPayload(), TransactionConfirmedEvent.class));
+            case AccountOutboxEventType.TRANSFER_CONFIRMED -> accountProducer.publishTransferConfirmed(
+                    objectMapper.treeToValue(outboxEvent.getPayload(), TransferConfirmedEvent.class));
             default -> throw new IllegalArgumentException("Tipo de evento não suportado por este dispatcher: " + outboxEvent.getType());
         }
     }

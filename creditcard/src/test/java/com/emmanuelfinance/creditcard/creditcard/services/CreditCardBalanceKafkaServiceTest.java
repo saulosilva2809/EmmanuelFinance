@@ -46,11 +46,6 @@ public class CreditCardBalanceKafkaServiceTest {
     @Mock
     private ProcessedEventService processedEventService;
 
-    @BeforeEach
-    void treatEveryEventAsNew() {
-        lenient().when(processedEventService.register(any())).thenReturn(true);
-    }
-
     @Mock
     private OutboxService outboxService;
 
@@ -100,6 +95,51 @@ public class CreditCardBalanceKafkaServiceTest {
             inOrder.verify(creditCardRepository).saveAndFlush(card);
             inOrder.verify(outboxService).creditCardChanged(card);
             inOrder.verify(invoiceService).findOrCreate(event);
+        }
+
+        @Test
+        @DisplayName("Deve confirmar a transação só depois de baixar o limite e criar a fatura")
+        void shouldConfirmTheTransactionAfterEverythingIsApplied() {
+            CreditCard card = card("1000.00");
+            TransactionCreatedEvent event = InvoiceTestDataBuilder.transactionCreatedEvent(
+                    userId, card.getId(), new BigDecimal("300.00"), 1, LocalDateTime.now()
+            );
+            when(creditCardSelector.getCreditCardByIdWithLock(card.getId())).thenReturn(card);
+
+            creditCardBalanceKafkaService.processTransactionCreate(event);
+
+            InOrder inOrder = inOrder(creditCardRepository, invoiceService, outboxService);
+            inOrder.verify(creditCardRepository).saveAndFlush(card);
+            inOrder.verify(invoiceService).findOrCreate(event);
+            inOrder.verify(outboxService).transactionConfirmed(event.transactionId());
+        }
+
+        @Test
+        @DisplayName("Não deve confirmar quando o limite não for suficiente")
+        void shouldNotConfirmWhenTheLimitIsNotEnough() {
+            CreditCard card = card("100.00");
+            TransactionCreatedEvent event = InvoiceTestDataBuilder.transactionCreatedEvent(
+                    userId, card.getId(), new BigDecimal("300.00"), 1, LocalDateTime.now()
+            );
+            when(creditCardSelector.getCreditCardByIdWithLock(card.getId())).thenReturn(card);
+
+            assertThrows(CreditCardDomainException.class,
+                    () -> creditCardBalanceKafkaService.processTransactionCreate(event));
+
+            verify(outboxService, never()).transactionConfirmed(any());
+        }
+
+        @Test
+        @DisplayName("Não deve confirmar de novo um aviso que já foi tratado")
+        void shouldNotConfirmARepeatedEvent() {
+            when(processedEventService.alreadyProcessed(any())).thenReturn(true);
+            TransactionCreatedEvent event = InvoiceTestDataBuilder.transactionCreatedEvent(
+                    userId, UUID.randomUUID(), new BigDecimal("300.00"), 1, LocalDateTime.now()
+            );
+
+            creditCardBalanceKafkaService.processTransactionCreate(event);
+
+            verify(outboxService, never()).transactionConfirmed(any());
         }
 
         @Test
@@ -225,7 +265,7 @@ public class CreditCardBalanceKafkaServiceTest {
     void shouldIgnoreARepeatedEvent() {
         TransactionCreatedEvent event = InvoiceTestDataBuilder.transactionCreatedEvent(
                 userId, UUID.randomUUID(), BigDecimal.TEN, 1, LocalDateTime.now());
-        when(processedEventService.register(event.eventId())).thenReturn(false);
+        when(processedEventService.alreadyProcessed(event.eventId())).thenReturn(true);
 
         creditCardBalanceKafkaService.processTransactionCreate(event);
 

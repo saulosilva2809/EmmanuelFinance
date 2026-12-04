@@ -44,17 +44,17 @@ public class TransactionExecutionServiceTest {
     }
 
     @Test
-    @DisplayName("Deve marcar como PAID, salvar e publicar o evento quando a data já chegou")
+    @DisplayName("Deve marcar como PROCESSING, salvar e publicar o evento quando a data já chegou")
     void shouldExecutePendingTransaction() {
         Transaction transaction = pending(LocalDateTime.now().minusMinutes(1));
         when(transactionSelector.getTransactionByIdForUpdate(transaction.getId())).thenReturn(transaction);
 
         transactionExecutionService.executeScheduledTransaction(transaction.getId());
 
-        assertEquals(StatusTransactionEnum.PAID, transaction.getStatus());
+        assertEquals(StatusTransactionEnum.PROCESSING, transaction.getStatus());
         verify(transactionRepository, times(1)).saveAndFlush(transaction);
         verify(transactionOutbox, times(1)).transactionChanged(transaction);
-        verify(transactionOutboxEventsService, times(1)).publishTransactionCreatedEventIfPaid(transaction);
+        verify(transactionOutboxEventsService, times(1)).publishTransactionCreatedEventIfProcessing(transaction);
     }
 
     @Test
@@ -100,7 +100,7 @@ public class TransactionExecutionServiceTest {
         Transaction transaction = pending(LocalDateTime.now().minusMinutes(1));
         when(transactionSelector.getTransactionByIdForUpdate(transaction.getId())).thenReturn(transaction);
         doThrow(new RuntimeException("banco indisponível"))
-                .when(transactionOutboxEventsService).publishTransactionCreatedEventIfPaid(transaction);
+                .when(transactionOutboxEventsService).publishTransactionCreatedEventIfProcessing(transaction);
 
         assertThrows(RuntimeException.class,
                 () -> transactionExecutionService.executeScheduledTransaction(transaction.getId()));

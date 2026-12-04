@@ -1,5 +1,7 @@
 package com.emmanuelfinance.shared.kafka;
 
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -15,6 +17,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
+@DisplayName("ProcessedEventService")
 class ProcessedEventServiceTest {
 
     @Mock
@@ -29,28 +32,63 @@ class ProcessedEventServiceTest {
         when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), eq(eventId))).thenReturn(count);
     }
 
-    @Test
-    void shouldRegisterANewEvent() {
-        stubFound(0);
+    @Nested
+    @DisplayName("Cenários do alreadyProcessed")
+    class AlreadyProcessedTests {
 
-        assertTrue(processedEventService.register(eventId));
+        @Test
+        @DisplayName("Deve dizer que o aviso é novo quando ele não está na tabela")
+        void shouldSayANewEventIsNew() {
+            stubFound(0);
 
-        verify(jdbcTemplate).update(startsWith("INSERT INTO processed_event"), eq(eventId), any());
+            assertFalse(processedEventService.alreadyProcessed(eventId));
+        }
+
+        @Test
+        @DisplayName("Deve dizer que o aviso já foi tratado quando ele está na tabela")
+        void shouldSayARepeatedEventWasProcessed() {
+            stubFound(1);
+
+            assertTrue(processedEventService.alreadyProcessed(eventId));
+        }
+
+        @Test
+        @DisplayName("Deve tratar como novo um aviso antigo, sem id, sem consultar o banco")
+        void shouldTreatAnOldMessageWithoutIdAsNew() {
+            assertFalse(processedEventService.alreadyProcessed(null));
+
+            verifyNoInteractions(jdbcTemplate);
+        }
+
+        @Test
+        @DisplayName("Não deve gravar nada, só consultar")
+        void shouldOnlyReadTheTable() {
+            stubFound(0);
+
+            processedEventService.alreadyProcessed(eventId);
+
+            verify(jdbcTemplate, never()).update(anyString(), any(), any());
+        }
     }
 
-    @Test
-    void shouldRefuseARepeatedEvent() {
-        stubFound(1);
+    @Nested
+    @DisplayName("Cenários do markAsProcessed")
+    class MarkAsProcessedTests {
 
-        assertFalse(processedEventService.register(eventId));
+        @Test
+        @DisplayName("Deve gravar o aviso na tabela")
+        void shouldSaveTheEvent() {
+            processedEventService.markAsProcessed(eventId);
 
-        verify(jdbcTemplate, never()).update(anyString(), any(), any());
-    }
+            verify(jdbcTemplate).update(startsWith("INSERT INTO processed_event"), eq(eventId), any());
+        }
 
-    @Test
-    void shouldAcceptAnOldMessageWithoutId() {
-        assertTrue(processedEventService.register(null));
+        @Test
+        @DisplayName("Não deve gravar um aviso antigo, sem id")
+        void shouldNotSaveAnOldMessageWithoutId() {
+            processedEventService.markAsProcessed(null);
 
-        verifyNoInteractions(jdbcTemplate);
+            verifyNoInteractions(jdbcTemplate);
+        }
     }
 }

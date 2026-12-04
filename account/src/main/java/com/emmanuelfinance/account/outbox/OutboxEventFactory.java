@@ -6,6 +6,8 @@ import com.emmanuelfinance.account.outbox.enums.AccountOutboxEventType;
 import com.emmanuelfinance.account.query.AccountDocument;
 import com.emmanuelfinance.shared.modules.account.dto.AccountEventDTO;
 import com.emmanuelfinance.shared.modules.account.enums.StatusEventEnum;
+import com.emmanuelfinance.shared.modules.transaction.transaction.kafka.dto.TransactionConfirmedEvent;
+import com.emmanuelfinance.shared.modules.transaction.transfer.kafka.dto.TransferConfirmedEvent;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -39,14 +41,24 @@ public class OutboxEventFactory {
         return create(AccountOutboxEventType.ACCOUNT_CHANGED, account.getId(), snapshot);
     }
 
+    public OutboxEvent transactionConfirmedEvent(UUID transactionId) {
+        TransactionConfirmedEvent event = new TransactionConfirmedEvent(transactionId, UUID.randomUUID());
+        return create(AccountOutboxEventType.TRANSACTION_CONFIRMED, transactionId, event);
+    }
+
+    public OutboxEvent transferConfirmedEvent(UUID transferId) {
+        TransferConfirmedEvent event = new TransferConfirmedEvent(transferId, UUID.randomUUID());
+        return create(AccountOutboxEventType.TRANSFER_CONFIRMED, transferId, event);
+    }
+
     private OutboxEvent accountEvent(AccountOutboxEventType type, Account account, StatusEventEnum status) {
         return create(type, account.getId(), new AccountEventDTO(account.getId(), account.getUserId(), status));
     }
 
-    private OutboxEvent create(AccountOutboxEventType type, UUID accountId, Object payload) {
+    private OutboxEvent create(AccountOutboxEventType type, UUID aggregateId, Object payload) {
         OutboxEvent outboxEvent = new OutboxEvent();
         outboxEvent.setType(type);
-        outboxEvent.setAggregateId(accountId.toString());
+        outboxEvent.setAggregateId(aggregateId.toString());
         outboxEvent.setPayload(objectMapper.valueToTree(payload));
         outboxEvent.setCreatedAt(LocalDateTime.now());
 

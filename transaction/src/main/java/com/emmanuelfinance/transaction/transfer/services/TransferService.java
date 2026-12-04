@@ -51,12 +51,13 @@ public class TransferService {
         Transfer transfer = transferMapper.toEntity(data);
         transfer.setUserId(userId);
         transfer.setIdempotencyKey(idempotencyKey);
-        transfer.setStatus(StatusTransactionEnum.PAID);
+        // só vira paga quando o account confirmar que moveu o dinheiro
+        transfer.setStatus(StatusTransactionEnum.PROCESSING);
 
         // o postgres grava agora; o mongo e o account são avisados pelo outbox depois do commit
         Transfer savedTransfer = transferRepository.save(transfer);
         transferOutbox.transferChanged(savedTransfer);
-        transferEventsService.publishCreatedIfPaid(savedTransfer);
+        transferEventsService.publishCreatedIfProcessing(savedTransfer);
 
         return transferMapper.toResponseDTO(savedTransfer);
     }

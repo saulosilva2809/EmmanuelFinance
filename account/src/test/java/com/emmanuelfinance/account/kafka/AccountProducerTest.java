@@ -5,11 +5,14 @@ import com.emmanuelfinance.shared.modules.account.enums.StatusEventEnum;
 import com.emmanuelfinance.shared.enums.FailedOperationEnum;
 import com.emmanuelfinance.shared.enums.TypeTransactionEnum;
 import com.emmanuelfinance.shared.modules.transaction.transaction.enums.StatusTransactionEnum;
+import com.emmanuelfinance.shared.modules.transaction.transaction.kafka.dto.TransactionConfirmedEvent;
+import com.emmanuelfinance.shared.modules.transaction.transfer.kafka.dto.TransferConfirmedEvent;
 import com.emmanuelfinance.shared.modules.transaction.transaction.kafka.dto.TransactionCreatedEvent;
 import com.emmanuelfinance.shared.modules.transaction.transaction.kafka.dto.TransactionFailedEvent;
 import com.emmanuelfinance.shared.modules.transaction.transfer.kafka.dto.TransferCreatedEventDTO;
 import com.emmanuelfinance.shared.modules.transaction.transfer.kafka.dto.TransferDeletedAndRestoreEventDTO;
 import com.emmanuelfinance.shared.modules.transaction.transfer.kafka.dto.TransferFailedEvent;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -75,6 +78,28 @@ class AccountProducerTest {
         accountProducer.publishAccountRestored(event);
 
         verify(kafkaTemplate).send("account-events", event.accountId().toString(), event);
+    }
+
+    @Test
+    @DisplayName("Deve publicar a confirmação da transação no tópico dela, com o id como chave")
+    void shouldPublishTheTransactionConfirmation() {
+        TransactionConfirmedEvent event = new TransactionConfirmedEvent(UUID.randomUUID(), UUID.randomUUID());
+        confirmKafka();
+
+        accountProducer.publishTransactionConfirmed(event);
+
+        verify(kafkaTemplate).send("transaction-confirmed-topic", event.transactionId().toString(), event);
+    }
+
+    @Test
+    @DisplayName("Deve publicar a confirmação da transferência no tópico dela, com o id como chave")
+    void shouldPublishTheTransferConfirmation() {
+        TransferConfirmedEvent event = new TransferConfirmedEvent(UUID.randomUUID(), UUID.randomUUID());
+        confirmKafka();
+
+        accountProducer.publishTransferConfirmed(event);
+
+        verify(kafkaTemplate).send("transfer-confirmed-topic", event.transferId().toString(), event);
     }
 
     @Test

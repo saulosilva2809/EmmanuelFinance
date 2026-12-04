@@ -25,6 +25,10 @@ public enum TransferErrorCode {
             HttpStatus.UNPROCESSABLE_ENTITY,
             "A failed transfer can't be changed."
     ),
+    TRANSFER_STILL_PROCESSING(
+            HttpStatus.CONFLICT,
+            "You can't change or delete a transfer that is still being processed."
+    ),
     RESTORE_TRANSFER_NOT_DELETED(
             HttpStatus.CONFLICT,
             "It's not possible to restore a transfer that isn't deleted."

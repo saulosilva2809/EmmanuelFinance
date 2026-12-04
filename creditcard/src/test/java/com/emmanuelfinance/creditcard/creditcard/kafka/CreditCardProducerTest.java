@@ -2,8 +2,10 @@ package com.emmanuelfinance.creditcard.creditcard.kafka;
 
 import com.emmanuelfinance.shared.enums.TypeTransactionEnum;
 import com.emmanuelfinance.shared.modules.transaction.transaction.enums.StatusTransactionEnum;
+import com.emmanuelfinance.shared.modules.transaction.transaction.kafka.dto.TransactionConfirmedEvent;
 import com.emmanuelfinance.shared.modules.transaction.transaction.kafka.dto.TransactionCreatedEvent;
 import com.emmanuelfinance.shared.modules.transaction.transaction.kafka.dto.TransactionFailedEvent;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -54,6 +56,28 @@ class CreditCardProducerTest {
 
         assertThrows(CompletionException.class,
                 () -> creditCardProducer.onFailure("transaction-created-topic", failed));
+    }
+
+    @Test
+    @DisplayName("Deve publicar a confirmação da transação, usando o id dela como chave")
+    void shouldPublishTheTransactionConfirmation() {
+        TransactionConfirmedEvent confirmed = new TransactionConfirmedEvent(UUID.randomUUID(), UUID.randomUUID());
+        when(kafkaTemplate.send(anyString(), anyString(), any()))
+                .thenReturn(CompletableFuture.completedFuture(mock(SendResult.class)));
+
+        creditCardProducer.publishTransactionConfirmed(confirmed);
+
+        verify(kafkaTemplate).send("transaction-confirmed-topic", confirmed.transactionId().toString(), confirmed);
+    }
+
+    @Test
+    @DisplayName("Deve lançar erro quando o Kafka não confirmar o envio da confirmação")
+    void shouldThrowWhenKafkaDoesNotConfirmTheConfirmation() {
+        when(kafkaTemplate.send(anyString(), anyString(), any()))
+                .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("kafka fora do ar")));
+
+        assertThrows(CompletionException.class, () -> creditCardProducer.publishTransactionConfirmed(
+                new TransactionConfirmedEvent(UUID.randomUUID(), UUID.randomUUID())));
     }
 
     @Test

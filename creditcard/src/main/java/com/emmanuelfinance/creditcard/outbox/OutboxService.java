@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.UUID;
 
 @Slf4j
 @Service
@@ -26,6 +27,10 @@ public class OutboxService {
 
     public void invoicePayment(InvoicePaymentDTO invoicePaymentDTO) {
         register(outboxEventFactory.createdInvoicePayment(invoicePaymentDTO));
+    }
+
+    public void transactionConfirmed(UUID transactionId) {
+        register(outboxEventFactory.transactionConfirmedEvent(transactionId));
     }
 
     // create, update, restore and update limit

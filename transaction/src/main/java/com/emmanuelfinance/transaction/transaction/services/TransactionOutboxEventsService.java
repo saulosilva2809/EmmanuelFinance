@@ -20,8 +20,9 @@ public class TransactionOutboxEventsService {
 
     private final TransactionOutbox transactionOutbox;
 
-    public void publishTransactionCreatedEventIfPaid(Transaction transaction) {
-        if (transaction.getStatus() == StatusTransactionEnum.PAID) {
+    // o aviso de criação sai para a transação que está processando: é a conta ou o cartão que vai confirmá-la
+    public void publishTransactionCreatedEventIfProcessing(Transaction transaction) {
+        if (transaction.getStatus() == StatusTransactionEnum.PROCESSING) {
             transactionOutbox.transactionCreatedEvent(new TransactionCreatedEvent(
                     transaction.getId(),
                     transaction.getAccountId(),
@@ -37,8 +38,8 @@ public class TransactionOutboxEventsService {
         }
     }
 
-    public void publishInvoicePaymentCreatedEventIfPaid(Transaction transaction) {
-        if (transaction.getStatus() == StatusTransactionEnum.PAID) {
+    public void publishInvoicePaymentCreatedEventIfProcessing(Transaction transaction) {
+        if (transaction.getStatus() == StatusTransactionEnum.PROCESSING) {
             transactionOutbox.invoicePaymentCreatedEvent(new TransactionCreatedEvent(
                     transaction.getId(),
                     transaction.getAccountId(),

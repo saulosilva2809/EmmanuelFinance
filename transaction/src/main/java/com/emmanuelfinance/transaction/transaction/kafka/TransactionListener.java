@@ -1,7 +1,9 @@
 package com.emmanuelfinance.transaction.transaction.kafka;
 
 import com.emmanuelfinance.shared.modules.payment.InvoicePaymentDTO;
+import com.emmanuelfinance.shared.modules.transaction.transaction.kafka.dto.TransactionConfirmedEvent;
 import com.emmanuelfinance.shared.modules.transaction.transaction.kafka.dto.TransactionFailedEvent;
+import com.emmanuelfinance.transaction.transaction.services.TransactionConfirmationService;
 import com.emmanuelfinance.transaction.transaction.services.TransactionFailureService;
 import com.emmanuelfinance.transaction.transaction.services.TransactionServiceInternal;
 import lombok.RequiredArgsConstructor;
@@ -14,8 +16,17 @@ import org.springframework.stereotype.Component;
 @Slf4j
 public class TransactionListener {
 
+    private final TransactionConfirmationService transactionConfirmationService;
     private final TransactionFailureService transactionFailureService;
     private final TransactionServiceInternal transactionServiceInternal;
+
+    // a conta ou o cartão avisa por aqui que aplicou o valor
+    @KafkaListener(topics = "transaction-confirmed-topic", groupId = "transaction-service-group")
+    public void handleTransactionConfirmed(TransactionConfirmedEvent event) {
+        log.info("Confirmação da transação {}", event.transactionId());
+
+        transactionConfirmationService.confirm(event);
+    }
 
     // a conta ou o cartão avisa por aqui o que não conseguiu aplicar
     @KafkaListener(topics = "transaction-failed-topic", groupId = "transaction-service-group")
