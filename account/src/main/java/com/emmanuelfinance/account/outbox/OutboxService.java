@@ -55,7 +55,7 @@ public class OutboxService {
 
     public void accountBalanceChanged(Account account) {
         // evento para quando o valor da conta for alterado
-        register(outboxEventFactory.accountSnapshot(account, false));
+        register(outboxEventFactory.accountSnapshot(account, account.isDeleted()));
     }
 
     public void transactionConfirmed(UUID transactionId) {
