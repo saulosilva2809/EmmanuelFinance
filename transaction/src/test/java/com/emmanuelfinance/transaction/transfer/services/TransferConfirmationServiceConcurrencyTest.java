@@ -1,9 +1,11 @@
 package com.emmanuelfinance.transaction.transfer.services;
 
+import com.emmanuelfinance.shared.enums.BanksEnum;
 import com.emmanuelfinance.shared.enums.FailedOperationEnum;
 import com.emmanuelfinance.shared.kafka.ProcessedEventService;
 import com.emmanuelfinance.shared.modules.account.AccountClient;
 import com.emmanuelfinance.shared.modules.account.AccountOwnershipValidator;
+import com.emmanuelfinance.shared.modules.account.dto.AccountSummaryInternalDTO;
 import com.emmanuelfinance.shared.modules.transaction.transaction.enums.StatusTransactionEnum;
 import com.emmanuelfinance.shared.modules.transaction.transfer.kafka.dto.TransferConfirmedEvent;
 import com.emmanuelfinance.shared.modules.transaction.transfer.kafka.dto.TransferFailedEvent;
@@ -151,22 +153,25 @@ class TransferConfirmationServiceConcurrencyTest {
     }
 
     @Test
-    @DisplayName("Deve recusar excluir enquanto a confirmação ainda não terminou de gravar")
-    void shouldRefuseTheDeletionWhileTheConfirmationIsNotCommitted() throws Exception {
+    @DisplayName("Deve fazer a exclusão esperar a confirmação e então excluir a transferência já paga")
+    void shouldMakeTheDeletionWaitForTheConfirmation() throws Exception {
         UUID id = savedProcessingTransfer();
         CountDownLatch confirmed = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
+        // paga, a exclusão passa a conferir se o destino ainda tem o valor
+        when(accountClient.getAccountSummaryInternal(any())).thenReturn(new AccountSummaryInternalDTO(
+                UUID.randomUUID(), "Conta", BanksEnum.C6_BANK, new BigDecimal("1000.00"), false));
 
         Future<?> confirmation = holdOpen(
                 () -> transferConfirmationService.confirm(confirmationOf(id)), confirmed, release);
         assertTrue(confirmed.await(5, TimeUnit.SECONDS));
+        Future<?> deletion = executor.submit(() -> transferService.delete(id));
 
-        // a exclusão da transferência não espera a trava: ela ainda lê processando e é recusada na hora
-        assertRefusedForProcessing(() -> transferService.delete(id));
+        // se a exclusão não esperasse, leria processando e seria recusada
+        assertWaitsUntilReleased(deletion, release, confirmation);
 
-        release.countDown();
-        confirmation.get(5, TimeUnit.SECONDS);
-        assertEquals(StatusTransactionEnum.PAID, reload(id).getStatus());
+        assertTrue(reload(id).isDeleted());
+        verify(transferEventsService).publishDeletedIfPaid(any());
     }
 
     @Test
