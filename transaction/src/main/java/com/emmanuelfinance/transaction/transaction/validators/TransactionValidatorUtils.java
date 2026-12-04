@@ -153,6 +153,28 @@ public class TransactionValidatorUtils {
     // ---------------------------------------------------------------- conta
 
     /**
+     * Valida se a conta da transação não foi excluída.
+     *
+     * <p>Regras:
+     * <ul>
+     *     <li>Uma transação de uma conta excluída não pode ser alterada, excluída, restaurada nem paga</li>
+     *     <li>A conta excluída continua parada até a pessoa restaurá-la</li>
+     *     <li>A pergunta vai direto ao account, sem cache, porque é ela que decide</li>
+     * </ul>
+     *
+     * @param accountId id da conta em que a transação está
+     *
+     * @throws TransactionDomainException caso a conta esteja excluída
+     */
+    public void checkIfTheAccountIsNotDeleted(UUID accountId) {
+        AccountSummaryInternalDTO accountSummary = accountClient.getAccountSummaryInternal(accountId);
+
+        if (accountSummary.deleted()) {
+            throw new TransactionDomainException(TransactionErrorCode.DELETED_ACCOUNT_TRANSACTION);
+        }
+    }
+
+    /**
      * Valida se a conta pertence ao usuário logado.
      *
      * <p>Regras:

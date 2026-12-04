@@ -282,6 +282,7 @@ public class TransactionServiceTest {
             );
 
             when(transactionSelector.getTransactionByUserIdAndIdForUpdate(transaction.getId())).thenReturn(transaction);
+            stubAccountBalance(oldAccountId);
             stubAccountBalance(newAccountId);
 
             doAnswer(invocation -> {
@@ -311,6 +312,7 @@ public class TransactionServiceTest {
             UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(null, null, null, null, newDate, null);
 
             when(transactionSelector.getTransactionByUserIdAndIdForUpdate(transaction.getId())).thenReturn(transaction);
+            stubAccountBalance(transaction.getAccountId());
 
             doAnswer(invocation -> {
                 transaction.setDate(newDate);
@@ -334,6 +336,7 @@ public class TransactionServiceTest {
             );
 
             when(transactionSelector.getTransactionByUserIdAndIdForUpdate(transaction.getId())).thenReturn(transaction);
+            stubAccountBalance(transaction.getAccountId());
 
             assertDomainError(TransactionErrorCode.UNSCHEDULED_TRANSACTION_DATE_NOT_ALLOWED,
                     () -> transactionService.update(transaction.getId(), dto));
@@ -351,6 +354,7 @@ public class TransactionServiceTest {
             );
 
             when(transactionSelector.getTransactionByUserIdAndIdForUpdate(transaction.getId())).thenReturn(transaction);
+            stubAccountBalance(transaction.getAccountId());
 
             assertDomainError(TransactionErrorCode.FAILED_TRANSACTION_CANNOT_BE_CHANGED,
                     () -> transactionService.update(transaction.getId(), dto));
@@ -442,6 +446,7 @@ public class TransactionServiceTest {
         void shouldDeleteAndPublishEvent() {
             Transaction transaction = TransactionTestDataBuilder.transactionEntity(userId);
             when(transactionSelector.getTransactionByUserIdAndIdForUpdate(transaction.getId())).thenReturn(transaction);
+            stubAccountBalance(transaction.getAccountId());
 
             transactionService.delete(transaction.getId());
 
@@ -457,6 +462,7 @@ public class TransactionServiceTest {
                     userId, UUID.randomUUID(), UUID.randomUUID());
 
             when(transactionSelector.getTransactionByUserIdAndIdForUpdate(transaction.getId())).thenReturn(transaction);
+            stubAccountBalance(transaction.getAccountId());
             when(creditCardClient.isPurchaseAlreadyPaid(transaction.getId())).thenReturn(true);
 
             assertDomainError(TransactionErrorCode.CARD_PURCHASE_ALREADY_PAID,
@@ -517,6 +523,7 @@ public class TransactionServiceTest {
 
             Transaction transaction = TransactionTestDataBuilder.cardTransactionEntity(userId, accountId, cardId);
             transaction.setDeleted(true);
+            stubAccountBalance(accountId);
 
             when(transactionSelector.getTransactionByIdAndUserIncludingDeletedForUpdate(transaction.getId())).thenReturn(transaction);
             when(creditCardClient.getCreditCardInternalSummary(cardId)).thenReturn(
@@ -528,6 +535,71 @@ public class TransactionServiceTest {
 
             assertTrue(transaction.isDeleted());
             verifyNoInteractions(transactionRepository, transactionOutboxEventsService, transactionOutbox);
+        }
+    }
+
+    @Nested
+    @DisplayName("Cenários de conta excluída")
+    class DeletedAccountTests {
+
+        private void stubDeletedAccount(Transaction transaction) {
+            when(accountClient.getAccountSummaryInternal(transaction.getAccountId())).thenReturn(
+                    TransactionTestDataBuilder.deletedAccountSummaryInternalDTO(transaction.getAccountId()));
+        }
+
+        private void assertRefusedWithoutWriting(org.junit.jupiter.api.function.Executable operation) {
+            assertDomainError(TransactionErrorCode.DELETED_ACCOUNT_TRANSACTION, operation);
+            verifyNoInteractions(transactionMapper, transactionRepository, transactionSchedulerService,
+                    transactionOutbox, transactionOutboxEventsService);
+        }
+
+        @Test
+        @DisplayName("Não deve gravar nada ao alterar uma transação de conta excluída")
+        void shouldNotUpdate() {
+            Transaction transaction = TransactionTestDataBuilder.transactionEntity(userId);
+            when(transactionSelector.getTransactionByUserIdAndIdForUpdate(transaction.getId())).thenReturn(transaction);
+            stubDeletedAccount(transaction);
+            UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(
+                    null, null, "Nova descrição", null, null, null);
+
+            assertRefusedWithoutWriting(() -> transactionService.update(transaction.getId(), dto));
+        }
+
+        @Test
+        @DisplayName("Não deve gravar nada ao excluir uma transação de conta excluída")
+        void shouldNotDelete() {
+            Transaction transaction = TransactionTestDataBuilder.transactionEntity(userId);
+            when(transactionSelector.getTransactionByUserIdAndIdForUpdate(transaction.getId())).thenReturn(transaction);
+            stubDeletedAccount(transaction);
+
+            assertRefusedWithoutWriting(() -> transactionService.delete(transaction.getId()));
+        }
+
+        @Test
+        @DisplayName("Deve manter excluída a transação de uma conta excluída ao tentar restaurar")
+        void shouldNotRestore() {
+            Transaction transaction = TransactionTestDataBuilder.transactionEntity(userId, true);
+            when(transactionSelector.getTransactionByIdAndUserIncludingDeletedForUpdate(transaction.getId()))
+                    .thenReturn(transaction);
+            stubDeletedAccount(transaction);
+
+            assertRefusedWithoutWriting(() -> transactionService.restore(transaction.getId()));
+
+            assertTrue(transaction.isDeleted());
+        }
+
+        @Test
+        @DisplayName("Deve manter pendente e agendada a transação de uma conta excluída ao tentar pagar")
+        void shouldNotPay() {
+            Transaction transaction = TransactionTestDataBuilder.pendingTransactionEntity(
+                    userId, LocalDateTime.now().plusDays(10));
+            when(transactionSelector.getTransactionByUserIdAndIdForUpdate(transaction.getId())).thenReturn(transaction);
+            stubDeletedAccount(transaction);
+
+            assertRefusedWithoutWriting(() -> transactionService.pay(transaction.getId()));
+
+            assertEquals(StatusTransactionEnum.PENDING, transaction.getStatus());
+            assertTrue(transaction.isScheduled());
         }
     }
 }

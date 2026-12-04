@@ -89,8 +89,11 @@ public enum TransactionErrorCode {
     INSUFFICIENT_BALANCE(
             HttpStatus.UNPROCESSABLE_ENTITY,
             "Insufficient balance in the selected account."
+    ),
+    DELETED_ACCOUNT_TRANSACTION(
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            "You can't edit, delete, restore, or pay transactions from a deleted account."
     );
-
 
     private final HttpStatus status;
     private final String message;

@@ -349,13 +349,16 @@ public class TransactionValidatorTest {
         @DisplayName("Na atualização, não deve validar saldo quando o valor não for informado")
         void shouldNotValidateBalanceOnPartialUpdate() {
             Transaction existing = TransactionTestDataBuilder.transactionEntity(userId);
+            // sem saldo: se ele fosse conferido, a alteração seria recusada
+            stubBalance(existing.getAccountId(), "0.00");
             UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(
                     null, null, "Nova descrição", null, null, null
             );
 
             assertDoesNotThrow(() -> validator.update.validate(existing, dto));
 
-            verifyNoInteractions(accountClient);
+            // a única pergunta ao account é se a conta foi excluída
+            verify(accountClient, only()).getAccountSummaryInternal(existing.getAccountId());
         }
     }
 
@@ -575,7 +578,8 @@ public class TransactionValidatorTest {
 
             assertDomainError(TransactionErrorCode.INSUFFICIENT_LIMIT_ON_THE_CARD,
                     () -> validator.pay.validate(purchase));
-            verifyNoInteractions(accountClient);
+            // a única pergunta ao account é se a conta foi excluída, e não o saldo
+            verify(accountClient, only()).getAccountSummaryInternal(accountId);
         }
     }
 
@@ -725,8 +729,107 @@ public class TransactionValidatorTest {
         void shouldAllowDeletingAPaidTransaction() {
             Transaction transaction = TransactionTestDataBuilder.transactionEntity(userId);
             transaction.setStatus(StatusTransactionEnum.PAID);
+            stubBalance(transaction.getAccountId(), "1000.00");
 
             assertDoesNotThrow(() -> validator.delete.validate(transaction));
+        }
+    }
+
+    @Nested
+    @DisplayName("Cenários de conta excluída")
+    class DeletedAccountTests {
+
+        private void stubDeletedAccount(UUID id) {
+            // substitui o stub padrão, que é de uma conta ativa
+            lenient().when(accountClient.getAccountSummaryInternal(id))
+                    .thenReturn(TransactionTestDataBuilder.deletedAccountSummaryInternalDTO(id));
+        }
+
+        private Transaction paidTransaction() {
+            Transaction transaction = TransactionTestDataBuilder.transactionEntity(userId);
+            transaction.setAccountId(accountId);
+            return transaction;
+        }
+
+        private Transaction pendingTransaction(TypeTransactionEnum type) {
+            Transaction transaction = TransactionTestDataBuilder.pendingTransactionEntity(
+                    userId, LocalDateTime.now().plusDays(1));
+            transaction.setAccountId(accountId);
+            transaction.setType(type);
+            return transaction;
+        }
+
+        @Test
+        @DisplayName("Deve recusar alterar só a descrição de uma transação de conta excluída")
+        void shouldRefuseAPartialUpdate() {
+            stubDeletedAccount(accountId);
+            UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(
+                    null, null, "Nova descrição", null, null, null);
+
+            assertDomainError(TransactionErrorCode.DELETED_ACCOUNT_TRANSACTION,
+                    () -> validator.update.validate(paidTransaction(), dto));
+        }
+
+        @Test
+        @DisplayName("Deve recusar tirar a transação de uma conta excluída para uma conta ativa")
+        void shouldRefuseMovingATransactionOutOfADeletedAccount() {
+            stubDeletedAccount(accountId);
+            UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(
+                    UUID.randomUUID(), null, null, null, null, null);
+
+            // a conta antiga também teria o saldo mudado, então a troca não pode ser uma saída
+            assertDomainError(TransactionErrorCode.DELETED_ACCOUNT_TRANSACTION,
+                    () -> validator.update.validate(paidTransaction(), dto));
+            verifyNoInteractions(accountOwnershipValidator);
+        }
+
+        @Test
+        @DisplayName("Deve recusar excluir uma transação de conta excluída")
+        void shouldRefuseADeletion() {
+            stubDeletedAccount(accountId);
+
+            assertDomainError(TransactionErrorCode.DELETED_ACCOUNT_TRANSACTION,
+                    () -> validator.delete.validate(paidTransaction()));
+        }
+
+        @Test
+        @DisplayName("Deve recusar excluir uma compra no cartão de conta excluída sem consultar o cartão")
+        void shouldRefuseDeletingACardPurchase() {
+            stubDeletedAccount(accountId);
+            Transaction purchase = TransactionTestDataBuilder.cardTransactionEntity(userId, accountId, creditCardId);
+
+            assertDomainError(TransactionErrorCode.DELETED_ACCOUNT_TRANSACTION,
+                    () -> validator.delete.validate(purchase));
+            verifyNoInteractions(creditCardClient);
+        }
+
+        @Test
+        @DisplayName("Deve recusar restaurar uma transação de conta excluída, mesmo com saldo")
+        void shouldRefuseARestore() {
+            stubDeletedAccount(accountId);
+            Transaction transaction = paidTransaction();
+            transaction.setDeleted(true);
+
+            assertDomainError(TransactionErrorCode.DELETED_ACCOUNT_TRANSACTION,
+                    () -> validator.restore.validate(transaction));
+        }
+
+        @Test
+        @DisplayName("Deve recusar pagar uma despesa agendada de conta excluída, mesmo com saldo")
+        void shouldRefuseAPayment() {
+            stubDeletedAccount(accountId);
+
+            assertDomainError(TransactionErrorCode.DELETED_ACCOUNT_TRANSACTION,
+                    () -> validator.pay.validate(pendingTransaction(TypeTransactionEnum.EXPENSE)));
+        }
+
+        @Test
+        @DisplayName("Deve recusar antecipar uma receita em conta excluída")
+        void shouldRefuseReceivingAnIncome() {
+            stubDeletedAccount(accountId);
+
+            assertDomainError(TransactionErrorCode.DELETED_ACCOUNT_TRANSACTION,
+                    () -> validator.pay.validate(pendingTransaction(TypeTransactionEnum.INCOME)));
         }
     }
 }

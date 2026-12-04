@@ -2,6 +2,7 @@ package com.emmanuelfinance.transaction.transfer.services;
 
 import com.emmanuelfinance.shared.modules.account.AccountClient;
 import com.emmanuelfinance.shared.modules.account.AccountOwnershipValidator;
+import com.emmanuelfinance.shared.modules.account.dto.AccountSummaryInternalDTO;
 import com.emmanuelfinance.shared.modules.transaction.transaction.enums.StatusTransactionEnum;
 import com.emmanuelfinance.transaction.transfer.Transfer;
 import com.emmanuelfinance.transaction.transfer.dtos.CreateTransferDTO;
@@ -30,6 +31,28 @@ public class TransferValidatorService {
     private void validateAccounts(UUID sourceAccountId, UUID destinationAccountId) {
         if (sourceAccountId.equals(destinationAccountId)) {
             throw new TransferDomainException(TransferErrorCode.SAME_ACCOUNTS);
+        }
+    }
+
+    /**
+     * Valida se uma das contas da transferência não foi excluída.
+     *
+     * <p>Regras:
+     * <ul>
+     *     <li>A transferência não pode ser alterada, excluída nem restaurada se a origem ou o destino estiverem excluídos</li>
+     *     <li>Mexer nela mudaria o saldo de uma conta que deveria estar parada</li>
+     *     <li>A pergunta vai direto ao account, sem cache, porque é ela que decide</li>
+     * </ul>
+     *
+     * @param accountId id da conta de origem ou de destino
+     *
+     * @throws TransferDomainException caso a conta esteja excluída
+     */
+    private void checkIfTheAccountIsNotDeleted(UUID accountId) {
+        AccountSummaryInternalDTO accountSummary = accountClient.getAccountSummaryInternal(accountId);
+
+        if (accountSummary.deleted()) {
+            throw new TransferDomainException(TransferErrorCode.DELETED_ACCOUNT_TRANSFER);
         }
     }
 
@@ -70,6 +93,8 @@ public class TransferValidatorService {
     public class UpdateMethodValidations {
         public void validate(Transfer entity, UpdateTransferDTO data) {
             validateNotProcessing(entity);
+            checkIfTheAccountIsNotDeleted(entity.getSourceAccountId());
+            checkIfTheAccountIsNotDeleted(entity.getDestinationAccountId());
 
             // a que falhou nunca saiu do papel, então não há o que alterar
             if (entity.getStatus() == StatusTransactionEnum.FAILED) {
@@ -114,6 +139,8 @@ public class TransferValidatorService {
     public class DeleteMethodValidations {
         public void validate(Transfer entity) {
             validateNotProcessing(entity);
+            checkIfTheAccountIsNotDeleted(entity.getSourceAccountId());
+            checkIfTheAccountIsNotDeleted(entity.getDestinationAccountId());
 
             // excluir tira o dinheiro de volta do destino, que precisa ainda ter o valor
             if (entity.getStatus() == StatusTransactionEnum.PAID) {
@@ -127,6 +154,9 @@ public class TransferValidatorService {
             if (!entity.isDeleted()) {
                 throw new TransferDomainException(TransferErrorCode.RESTORE_TRANSFER_NOT_DELETED);
             }
+
+            checkIfTheAccountIsNotDeleted(entity.getSourceAccountId());
+            checkIfTheAccountIsNotDeleted(entity.getDestinationAccountId());
 
             if (entity.getStatus() == StatusTransactionEnum.PAID) {
                 validateBalance(balanceOf(entity.getSourceAccountId()), entity.getAmount());
