@@ -5,8 +5,10 @@ import com.emmanuelfinance.account.AccountMapper;
 import com.emmanuelfinance.account.enums.TypeEnum;
 import com.emmanuelfinance.shared.outbox.dtos.OutboxEventSavedDTO;
 import com.emmanuelfinance.account.outbox.enums.AccountOutboxEventType;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mapstruct.factory.Mappers;
@@ -21,6 +23,8 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -84,6 +88,26 @@ class OutboxServiceTest {
     }
 
     @Test
+    @DisplayName("Deve manter a conta excluída na foto quando o saldo dela muda")
+    void shouldKeepADeletedAccountDeletedWhenTheBalanceChanges() {
+        Account account = newAccount();
+        account.setDeleted(true);
+
+        outboxService.accountBalanceChanged(account);
+
+        // sem isso a conta excluída reaparece como ativa no mongo
+        assertTrue(registeredSnapshot().get("deleted").asBoolean());
+    }
+
+    @Test
+    @DisplayName("Deve manter a conta ativa na foto quando o saldo dela muda")
+    void shouldKeepAnActiveAccountActiveWhenTheBalanceChanges() {
+        outboxService.accountBalanceChanged(newAccount());
+
+        assertFalse(registeredSnapshot().get("deleted").asBoolean());
+    }
+
+    @Test
     void shouldWakeTheRelayOnlyOncePerOperation() {
         outboxService.accountCreated(newAccount());
 
@@ -92,13 +116,22 @@ class OutboxServiceTest {
 
     // todas as linhas de uma operação são gravadas juntas, em uma única chamada
     @SuppressWarnings("unchecked")
-    private List<AccountOutboxEventType> registeredTypes() {
+    private List<OutboxEvent> registeredRows() {
         ArgumentCaptor<List<OutboxEvent>> captor = ArgumentCaptor.forClass(List.class);
         verify(outboxEventRepository, times(1)).saveAll(captor.capture());
 
-        return captor.getValue().stream()
+        return captor.getValue();
+    }
+
+    private List<AccountOutboxEventType> registeredTypes() {
+        return registeredRows().stream()
                 .map(event -> (AccountOutboxEventType) event.getType())
                 .toList();
+    }
+
+    // a mudança de saldo registra uma linha só, a foto que vai para o mongo
+    private JsonNode registeredSnapshot() {
+        return registeredRows().get(0).getPayload();
     }
 
     private Account newAccount() {
