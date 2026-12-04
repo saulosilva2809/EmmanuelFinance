@@ -250,7 +250,7 @@ class TransferServiceTest {
             UUID source = transfer.getSourceAccountId();
             UUID destination = transfer.getDestinationAccountId();
             UpdateTransferDTO data = new UpdateTransferDTO(null, null, new BigDecimal("150.00"), null);
-            when(transferSelector.getTransferById(transfer.getId())).thenReturn(transfer);
+            when(transferSelector.getTransferByUserIdAndIdForUpdate(transfer.getId())).thenReturn(transfer);
             stubBalance(source, "50.00");
             doAnswer(invocation -> {
                 transfer.setAmount(data.amount());
@@ -273,7 +273,7 @@ class TransferServiceTest {
         @DisplayName("Deve excluir a transferência e registrar a exclusão")
         void shouldDeleteAndRegisterTheDeletion() {
             Transfer transfer = TransferTestDataBuilder.paidTransfer();
-            when(transferSelector.getTransferById(transfer.getId())).thenReturn(transfer);
+            when(transferSelector.getTransferByUserIdAndIdForUpdate(transfer.getId())).thenReturn(transfer);
             stubBalance(transfer.getDestinationAccountId(), "100.00");
 
             transferService.delete(transfer.getId());
@@ -293,7 +293,7 @@ class TransferServiceTest {
         void shouldRestoreADeletedTransfer() {
             Transfer transfer = TransferTestDataBuilder.paidTransfer();
             transfer.setDeleted(true);
-            when(transferSelector.getTransferByIdIncludingDeleted(transfer.getId())).thenReturn(transfer);
+            when(transferSelector.getTransferByUserIdAndIdIncludingDeletedForUpdate(transfer.getId())).thenReturn(transfer);
             stubBalance(transfer.getSourceAccountId(), "100.00");
 
             transferService.restore(transfer.getId());
@@ -307,7 +307,7 @@ class TransferServiceTest {
         @DisplayName("Não deve restaurar uma transferência que não está excluída")
         void shouldNotRestoreAnActiveTransfer() {
             Transfer transfer = TransferTestDataBuilder.paidTransfer();
-            when(transferSelector.getTransferByIdIncludingDeleted(transfer.getId())).thenReturn(transfer);
+            when(transferSelector.getTransferByUserIdAndIdIncludingDeletedForUpdate(transfer.getId())).thenReturn(transfer);
 
             TransferDomainException exception = assertThrows(TransferDomainException.class,
                     () -> transferService.restore(transfer.getId()));

@@ -11,11 +11,15 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface TransferRepository extends JpaRepository<Transfer, UUID>, JpaSpecificationExecutor<Transfer> {
-
-    Optional<Transfer> findByIdAndUserIdAndDeletedFalse(UUID transferId, UUID userId);
-    Optional<Transfer> findByIdAndUserId(UUID transferId, UUID userId);
-
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from Transfer t where t.id = :id")
     Optional<Transfer> findByIdForUpdate(@Param("id") UUID transferId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from Transfer t where t.id = :id and t.userId = :userId and t.deleted = false")
+    Optional<Transfer> findByIdAndUserIdForUpdate(@Param("id") UUID transferId, @Param("userId") UUID userId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from Transfer t where t.id = :id and t.userId = :userId")
+    Optional<Transfer> findByIdAndUserIdForUpdateIncludingDeleted(@Param("id") UUID transferId, @Param("userId") UUID userId);
 }
