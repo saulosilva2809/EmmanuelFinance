@@ -76,20 +76,20 @@ public class TransactionValidatorUtils {
     // ---------------------------------------------------------------- valor e parcelas
 
     /**
-     * Valida se o valor da transação não é negativo.
+     * Valida se o valor da transação é maior que zero.
      *
      * <p>Regras:
      * <ul>
-     *     <li>O valor deve ser maior ou igual a zero</li>
+     *     <li>O valor deve ser maior que zero: zero e negativo são recusados</li>
      * </ul>
      *
      * @param amount valor da transação
      *
-     * @throws TransactionDomainException caso o valor seja negativo
+     * @throws TransactionDomainException caso o valor seja zero ou negativo
      */
     public void validateNegativeValue(BigDecimal amount) {
-        if (amount.compareTo(BigDecimal.ZERO) < 0) {
-            throw new TransactionDomainException(TransactionErrorCode.VALUE_LESS_THAN_ZERO);
+        if (amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new TransactionDomainException(TransactionErrorCode.VALUE_LESS_THAN_OR_EQUAL_TO_ZERO);
         }
     }
 
@@ -99,13 +99,13 @@ public class TransactionValidatorUtils {
      * <p>Regras:
      * <ul>
      *     <li>O valor só é conferido quando é informado e é diferente do atual</li>
-     *     <li>O novo valor não pode ser negativo</li>
+     *     <li>O novo valor deve ser maior que zero</li>
      * </ul>
      *
      * @param existing transação já cadastrada
      * @param data dados da alteração
      *
-     * @throws TransactionDomainException caso o novo valor seja negativo
+     * @throws TransactionDomainException caso o novo valor seja zero ou negativo
      */
     public void validateNewAmount(Transaction existing, UpdateTransactionDTO data) {
         if (data.amount() != null && data.amount().compareTo(existing.getAmount()) != 0) {
