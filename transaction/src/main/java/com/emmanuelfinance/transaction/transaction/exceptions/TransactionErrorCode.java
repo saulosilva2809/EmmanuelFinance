@@ -22,9 +22,9 @@ public enum TransactionErrorCode {
             HttpStatus.CONFLICT,
             "This transaction has already been made."
     ),
-    VALUE_LESS_THAN_ZERO(
+    VALUE_LESS_THAN_OR_EQUAL_TO_ZERO(
             HttpStatus.UNPROCESSABLE_ENTITY,
-            "The transaction amount can't be less than 0."
+            "The transaction amount must be greater than 0."
     ),
     INVALID_PAYMENT_TRANSACTION_STATUS(
             HttpStatus.UNPROCESSABLE_ENTITY,

@@ -24,6 +24,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -130,7 +132,18 @@ public class TransactionValidatorTest {
                     accountId, categoryId, null, new BigDecimal("-1.00"), 1, false, null, TypeTransactionEnum.EXPENSE
             );
 
-            assertDomainError(TransactionErrorCode.VALUE_LESS_THAN_ZERO, () -> validator.create.validate(dto));
+            assertDomainError(TransactionErrorCode.VALUE_LESS_THAN_OR_EQUAL_TO_ZERO, () -> validator.create.validate(dto));
+            verifyNoInteractions(accountOwnershipValidator);
+        }
+
+        @Test
+        @DisplayName("Deve lançar erro quando o valor for 0")
+        void shouldThrowWhenAmountIsZero() {
+            CreateTransactionDTO dto = TransactionTestDataBuilder.createDTO(
+                    accountId, categoryId, null, new BigDecimal("0"), 1, false, null, TypeTransactionEnum.EXPENSE
+            );
+
+            assertDomainError(TransactionErrorCode.VALUE_LESS_THAN_OR_EQUAL_TO_ZERO, () -> validator.create.validate(dto));
             verifyNoInteractions(accountOwnershipValidator);
         }
 
@@ -372,6 +385,26 @@ public class TransactionValidatorTest {
             transaction.setScheduled(scheduled);
             transaction.setType(TypeTransactionEnum.EXPENSE);
             return transaction;
+        }
+
+        @ParameterizedTest(name = "novo valor {0}")
+        @ValueSource(strings = {"0", "0.00", "-1.00"})
+        @DisplayName("Deve recusar alterar o valor para zero ou negativo")
+        void shouldRefuseANewAmountThatIsNotPositive(String amount) {
+            UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(
+                    null, null, null, new BigDecimal(amount), null, null);
+
+            assertDomainError(TransactionErrorCode.VALUE_LESS_THAN_OR_EQUAL_TO_ZERO,
+                    () -> validator.update.validate(existing(false), dto));
+        }
+
+        @Test
+        @DisplayName("Deve aceitar alterar o valor para um centavo")
+        void shouldAcceptANewAmountOfOneCent() {
+            UpdateTransactionDTO dto = TransactionTestDataBuilder.updateDTO(
+                    null, null, null, new BigDecimal("0.01"), null, null);
+
+            assertDoesNotThrow(() -> validator.update.validate(existing(false), dto));
         }
 
         @Test
