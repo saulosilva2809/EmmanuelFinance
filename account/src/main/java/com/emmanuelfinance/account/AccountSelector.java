@@ -27,7 +27,7 @@ public class AccountSelector {
     public Account getAccountByIdIncludingDeleted(UUID accountId) {
         UUID userId = securityUtils.getCurrentUserId();
 
-        Account account = accountRepository.findIncludingDeletedByIdAndUserId(accountId, userId)
+        Account account = accountRepository.findByIdAndUserId(accountId, userId)
                 .orElseThrow(() -> new AccountDomainException(AccountErrorCode.ACCOUNT_NOT_FOUND));
 
         return account;

@@ -10,7 +10,7 @@ import java.util.UUID;
 public interface AccountRepository extends JpaRepository<Account, UUID> {
     Optional<Account> findByIdAndUserIdAndDeletedFalse(UUID id, UUID userId);
 
-    Optional<Account> findIncludingDeletedByIdAndUserId(UUID id, UUID userId);
+    Optional<Account> findByIdAndUserId(UUID id, UUID userId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Account> findForUpdateById(UUID id);

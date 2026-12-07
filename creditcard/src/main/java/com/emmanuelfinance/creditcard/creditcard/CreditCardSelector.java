@@ -39,13 +39,22 @@ public class CreditCardSelector {
     }
 
     // trava o cartão até o fim da transação, para duas mudanças no limite não partirem do mesmo valor
-    public CreditCard getCreditCardByIdWithLock(UUID cardId) {
+    public CreditCard getCreditCardByIdForUpdate(UUID cardId) {
         return creditCardRepository.findForUpdateById(cardId)
+                .orElseThrow(CreditCardNotFound::new);
+    }
+
+    // trava o cartão até o fim da transação, para duas mudanças no limite não partirem do mesmo valor
+    public CreditCard getCreditCardByUserIdAndIdForUpdate(UUID cardId) {
+        UUID userId = securityUtils.getCurrentUserId();
+
+        return creditCardRepository.findForUpdateByIdAndUserId(cardId, userId)
                 .orElseThrow(CreditCardNotFound::new);
     }
 
     public CreditCard getCreditCardByIdIncludingDeleted(UUID cardId) {
         UUID userId = securityUtils.getCurrentUserId();
+
         CreditCard creditCard = creditCardRepository.findByIdAndUserId(cardId, userId)
                 .orElseThrow(() -> new CreditCardNotFound());
 

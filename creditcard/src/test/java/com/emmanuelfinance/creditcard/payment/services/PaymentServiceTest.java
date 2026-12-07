@@ -108,7 +108,7 @@ public class PaymentServiceTest {
 
     private void stubCardAndInvoice(Invoice invoice) {
         when(securityUtils.getCurrentUserId()).thenReturn(userId);
-        when(creditCardSelector.getCreditCardById(card.getId(), userId)).thenReturn(card);
+        when(creditCardSelector.getCreditCardByUserIdAndIdForUpdate(card.getId())).thenReturn(card);
         when(invoiceSelector.getByIdExcludingDeleted(invoice.getId())).thenReturn(invoice);
     }
 
@@ -153,6 +153,41 @@ public class PaymentServiceTest {
             verify(creditCardRepository, times(1)).saveAndFlush(card);
             verify(outboxService, times(1)).creditCardChanged(card);
             verify(accountOwnershipValidator, times(1)).validate(accountId);
+        }
+
+        @Test
+        @DisplayName("Deve pagar a fatura de um cartão excluído, devolvendo o limite sem restaurar o cartão")
+        void shouldPayInvoiceOfADeletedCard() {
+            card.setDeleted(true);
+            Invoice invoice = invoice(userId, card.getId(), "300.00", InvoiceStatusEnum.OPEN);
+            stubCardAndInvoice(invoice);
+            stubBalance("1000.00");
+
+            paymentService.totalInvoicePayment(card.getId(), invoice.getId(), paymentDTO);
+
+            assertEquals(InvoiceStatusEnum.PAID, invoice.getStatus());
+            assertEquals(new BigDecimal("5300.00"), card.getAvailableLimit());
+            // o cartão continua excluído, e o aviso ao mongo também precisa dizer isso
+            assertTrue(card.isDeleted());
+            verify(creditCardRepository, times(1)).saveAndFlush(card);
+            verify(outboxService, times(1)).creditCardChanged(card);
+            verify(outboxService, times(1)).invoicePayment(any(InvoicePaymentDTO.class));
+        }
+
+        @Test
+        @DisplayName("Deve pagar a fatura de um cartão desativado pela exclusão da conta, com outra conta")
+        void shouldPayInvoiceOfACardDeactivatedByTheAccount() {
+            card.setDeleted(true);
+            card.setDeactivatedByAccount(true);
+            Invoice invoice = invoice(userId, card.getId(), "300.00", InvoiceStatusEnum.OPEN);
+            stubCardAndInvoice(invoice);
+            stubBalance("1000.00");
+
+            paymentService.totalInvoicePayment(card.getId(), invoice.getId(), paymentDTO);
+
+            assertEquals(InvoiceStatusEnum.PAID, invoice.getStatus());
+            assertTrue(card.isDeleted());
+            assertTrue(card.isDeactivatedByAccount());
         }
 
         @Test
@@ -272,7 +307,7 @@ public class PaymentServiceTest {
         void shouldThrowWhenCardDoesNotBelongToTheUser() {
             UUID cardId = UUID.randomUUID();
             when(securityUtils.getCurrentUserId()).thenReturn(userId);
-            when(creditCardSelector.getCreditCardById(cardId, userId)).thenThrow(new CreditCardNotFound());
+            when(creditCardSelector.getCreditCardByUserIdAndIdForUpdate(cardId)).thenThrow(new CreditCardNotFound());
 
             assertThrows(CreditCardNotFound.class,
                     () -> paymentService.totalInvoicePayment(cardId, UUID.randomUUID(), paymentDTO));
@@ -513,7 +548,7 @@ public class PaymentServiceTest {
         InvoicePaymentFailedEvent event = new InvoicePaymentFailedEvent(
                 UUID.randomUUID(), card.getId(), invoice.getId(), new BigDecimal("300.00"));
         when(invoiceRepository.findById(invoice.getId())).thenReturn(Optional.of(invoice));
-        when(creditCardSelector.getCreditCardByIdWithLock(card.getId())).thenReturn(card);
+        when(creditCardSelector.getCreditCardByIdForUpdate(card.getId())).thenReturn(card);
 
         paymentService.revertPayment(event);
 

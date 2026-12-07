@@ -49,7 +49,7 @@ public class PaymentService {
         processedEventService.markAsProcessed(event.eventId());
 
         // o cartão é travado antes da fatura, na mesma ordem das compras, para um não travar o outro
-        CreditCard creditCard = creditCardSelector.getCreditCardByIdWithLock(event.creditCardId());
+        CreditCard creditCard = creditCardSelector.getCreditCardByIdForUpdate(event.creditCardId());
         Invoice invoice = invoiceRepository.findById(event.invoiceId())
                 .orElseThrow(() -> new InvoiceDomainException(InvoiceErrorCode.INVOICE_NOT_FOUND));
         invoice.setAmountPaid(invoice.getAmountPaid().subtract(event.amount()).max(BigDecimal.ZERO));
