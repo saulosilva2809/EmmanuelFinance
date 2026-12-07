@@ -13,8 +13,12 @@ import java.util.UUID;
 public interface CreditCardRepository extends JpaRepository<CreditCard, UUID>, JpaSpecificationExecutor<CreditCard> {
     Optional<CreditCard> findByIdAndUserIdAndDeletedFalse(UUID id, UUID userId);
     Optional<CreditCard> findByIdAndUserId(UUID id, UUID userId);
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<CreditCard> findForUpdateById(UUID id);
     List<CreditCard> findByAccountId(UUID accountId);
     List<CreditCard> findByAccountIdAndDeactivatedByAccountTrue(UUID accountId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<CreditCard> findForUpdateById(UUID id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<CreditCard> findForUpdateByIdAndUserId(UUID id, UUID userId);
 }

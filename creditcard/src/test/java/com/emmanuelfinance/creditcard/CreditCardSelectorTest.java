@@ -232,6 +232,81 @@ public class CreditCardSelectorTest {
     }
 
     @Nested
+    @DisplayName("Cenários do getCreditCardByIdForUpdate")
+    class GetCreditCardByIdForUpdateTests {
+
+        @Test
+        @DisplayName("Deve buscar o cartão excluído sem consultar o usuário logado, como faz o fluxo do kafka")
+        void shouldReturnADeletedCardWithoutAUser() {
+            CreditCard card = creditCardRepository.saveAndFlush(unsaved(CreditCardTestDataBuilder.createEntity(
+                    CreditCardTestDataBuilder.createCardDTO(), UUID.randomUUID(), true
+            )));
+
+            CreditCard result = creditCardSelector.getCreditCardByIdForUpdate(card.getId());
+
+            assertEquals(card.getId(), result.getId());
+            assertTrue(result.isDeleted());
+            verify(securityUtils, never()).getCurrentUserId();
+        }
+
+        @Test
+        @DisplayName("Deve lançar CreditCardNotFound quando o cartão não existir")
+        void shouldThrowWhenCardDoesNotExist() {
+            assertThrows(CreditCardNotFound.class, () ->
+                    creditCardSelector.getCreditCardByIdForUpdate(UUID.randomUUID())
+            );
+        }
+    }
+
+    @Nested
+    @DisplayName("Cenários do getCreditCardByUserIdAndIdForUpdate")
+    class GetCreditCardByUserIdAndIdForUpdateTests {
+
+        @Test
+        @DisplayName("Deve buscar o cartão ativo do usuário logado")
+        void shouldReturnTheActiveCardOfTheCurrentUser() {
+            UUID userId = UUID.randomUUID();
+            when(securityUtils.getCurrentUserId()).thenReturn(userId);
+            CreditCard card = creditCardRepository.saveAndFlush(unsaved(CreditCardTestDataBuilder.createEntity(
+                    CreditCardTestDataBuilder.createCardDTO(), userId, false
+            )));
+
+            CreditCard result = creditCardSelector.getCreditCardByUserIdAndIdForUpdate(card.getId());
+
+            assertEquals(card.getId(), result.getId());
+            assertFalse(result.isDeleted());
+        }
+
+        @Test
+        @DisplayName("Deve buscar também o cartão excluído do usuário logado, para a fatura dele poder ser paga")
+        void shouldReturnTheDeletedCardOfTheCurrentUser() {
+            UUID userId = UUID.randomUUID();
+            when(securityUtils.getCurrentUserId()).thenReturn(userId);
+            CreditCard card = creditCardRepository.saveAndFlush(unsaved(CreditCardTestDataBuilder.createEntity(
+                    CreditCardTestDataBuilder.createCardDTO(), userId, true
+            )));
+
+            CreditCard result = creditCardSelector.getCreditCardByUserIdAndIdForUpdate(card.getId());
+
+            assertEquals(card.getId(), result.getId());
+            assertTrue(result.isDeleted());
+        }
+
+        @Test
+        @DisplayName("Deve lançar CreditCardNotFound quando o cartão for de outro usuário")
+        void shouldThrowWhenCardBelongsToAnotherUser() {
+            when(securityUtils.getCurrentUserId()).thenReturn(UUID.randomUUID());
+            CreditCard card = creditCardRepository.saveAndFlush(unsaved(CreditCardTestDataBuilder.createEntity(
+                    CreditCardTestDataBuilder.createCardDTO(), UUID.randomUUID(), false
+            )));
+
+            assertThrows(CreditCardNotFound.class, () ->
+                    creditCardSelector.getCreditCardByUserIdAndIdForUpdate(card.getId())
+            );
+        }
+    }
+
+    @Nested
     @DisplayName("Cenários do findByAccountId")
     class FindByAccountIdTests {
 

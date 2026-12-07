@@ -39,7 +39,7 @@ public class CreditCardBalanceKafkaService {
         }
 
         // pega o cartão
-        CreditCard creditCard = creditCardSelector.getCreditCardByIdWithLock(event.creditCardId());
+        CreditCard creditCard = creditCardSelector.getCreditCardByIdForUpdate(event.creditCardId());
 
         // tira do limite, ou recusa se não couber
         utils.takeFromLimit(creditCard, event.amount());
@@ -64,7 +64,7 @@ public class CreditCardBalanceKafkaService {
             return;
         }
 
-        CreditCard creditCard = creditCardSelector.getCreditCardByIdWithLock(event.creditCardId());
+        CreditCard creditCard = creditCardSelector.getCreditCardByIdForUpdate(event.creditCardId());
         // restaura o limite
         creditCard.setAvailableLimit(creditCard.getAvailableLimit().add(event.amount()));
 
@@ -84,7 +84,7 @@ public class CreditCardBalanceKafkaService {
             return;
         }
 
-        CreditCard creditCard = creditCardSelector.getCreditCardByIdWithLock(event.creditCardId());
+        CreditCard creditCard = creditCardSelector.getCreditCardByIdForUpdate(event.creditCardId());
         // tira do limite, ou recusa se não couber
         utils.takeFromLimit(creditCard, event.amount());
 

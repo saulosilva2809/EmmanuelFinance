@@ -35,7 +35,7 @@ public class OutboxService {
 
     // create, update, restore and update limit
     public void creditCardChanged(CreditCard creditCard) {
-        register(outboxEventFactory.creditCardSnapshot(creditCard, false));
+        register(outboxEventFactory.creditCardSnapshot(creditCard, creditCard.isDeleted()));
     }
 
     // delete

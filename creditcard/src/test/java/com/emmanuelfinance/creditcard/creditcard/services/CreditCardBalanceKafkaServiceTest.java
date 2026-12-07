@@ -86,7 +86,7 @@ public class CreditCardBalanceKafkaServiceTest {
             TransactionCreatedEvent event = InvoiceTestDataBuilder.transactionCreatedEvent(
                     userId, card.getId(), new BigDecimal("300.00"), 1, LocalDateTime.now()
             );
-            when(creditCardSelector.getCreditCardByIdWithLock(card.getId())).thenReturn(card);
+            when(creditCardSelector.getCreditCardByIdForUpdate(card.getId())).thenReturn(card);
 
             creditCardBalanceKafkaService.processTransactionCreate(event);
 
@@ -104,7 +104,7 @@ public class CreditCardBalanceKafkaServiceTest {
             TransactionCreatedEvent event = InvoiceTestDataBuilder.transactionCreatedEvent(
                     userId, card.getId(), new BigDecimal("300.00"), 1, LocalDateTime.now()
             );
-            when(creditCardSelector.getCreditCardByIdWithLock(card.getId())).thenReturn(card);
+            when(creditCardSelector.getCreditCardByIdForUpdate(card.getId())).thenReturn(card);
 
             creditCardBalanceKafkaService.processTransactionCreate(event);
 
@@ -121,7 +121,7 @@ public class CreditCardBalanceKafkaServiceTest {
             TransactionCreatedEvent event = InvoiceTestDataBuilder.transactionCreatedEvent(
                     userId, card.getId(), new BigDecimal("300.00"), 1, LocalDateTime.now()
             );
-            when(creditCardSelector.getCreditCardByIdWithLock(card.getId())).thenReturn(card);
+            when(creditCardSelector.getCreditCardByIdForUpdate(card.getId())).thenReturn(card);
 
             assertThrows(CreditCardDomainException.class,
                     () -> creditCardBalanceKafkaService.processTransactionCreate(event));
@@ -149,7 +149,7 @@ public class CreditCardBalanceKafkaServiceTest {
             TransactionCreatedEvent event = InvoiceTestDataBuilder.transactionCreatedEvent(
                     userId, cardId, BigDecimal.TEN, 1, LocalDateTime.now()
             );
-            when(creditCardSelector.getCreditCardByIdWithLock(cardId)).thenThrow(new CreditCardNotFound());
+            when(creditCardSelector.getCreditCardByIdForUpdate(cardId)).thenThrow(new CreditCardNotFound());
 
             assertThrows(CreditCardNotFound.class, () -> creditCardBalanceKafkaService.processTransactionCreate(event));
 
@@ -166,7 +166,7 @@ public class CreditCardBalanceKafkaServiceTest {
         void shouldGiveAmountBackAndDeleteInvoices() {
             CreditCard card = card("700.00");
             TransactionDeletedAndRestoreEvent event = deletedOrRestoreEvent(card.getId(), "300.00");
-            when(creditCardSelector.getCreditCardByIdWithLock(card.getId())).thenReturn(card);
+            when(creditCardSelector.getCreditCardByIdForUpdate(card.getId())).thenReturn(card);
 
             creditCardBalanceKafkaService.processTransactionDeletion(event);
 
@@ -187,7 +187,7 @@ public class CreditCardBalanceKafkaServiceTest {
         void shouldSubtractAmountAndRestoreInvoices() {
             CreditCard card = card("1000.00");
             TransactionDeletedAndRestoreEvent event = deletedOrRestoreEvent(card.getId(), "300.00");
-            when(creditCardSelector.getCreditCardByIdWithLock(card.getId())).thenReturn(card);
+            when(creditCardSelector.getCreditCardByIdForUpdate(card.getId())).thenReturn(card);
 
             creditCardBalanceKafkaService.processTransactionRestore(event);
 
@@ -203,7 +203,7 @@ public class CreditCardBalanceKafkaServiceTest {
         void shouldPropagateWhenCardDoesNotExist() {
             UUID cardId = UUID.randomUUID();
             TransactionDeletedAndRestoreEvent event = deletedOrRestoreEvent(cardId, "10.00");
-            when(creditCardSelector.getCreditCardByIdWithLock(cardId)).thenThrow(new CreditCardNotFound());
+            when(creditCardSelector.getCreditCardByIdForUpdate(cardId)).thenThrow(new CreditCardNotFound());
 
             assertThrows(CreditCardNotFound.class, () -> creditCardBalanceKafkaService.processTransactionRestore(event));
 
@@ -226,7 +226,7 @@ public class CreditCardBalanceKafkaServiceTest {
             CreditCard card = card("100.00");
             TransactionCreatedEvent event = InvoiceTestDataBuilder.transactionCreatedEvent(
                     userId, card.getId(), new BigDecimal("100.01"), 1, LocalDateTime.now());
-            when(creditCardSelector.getCreditCardByIdWithLock(card.getId())).thenReturn(card);
+            when(creditCardSelector.getCreditCardByIdForUpdate(card.getId())).thenReturn(card);
 
             assertRefused(() -> creditCardBalanceKafkaService.processTransactionCreate(event));
 
@@ -240,7 +240,7 @@ public class CreditCardBalanceKafkaServiceTest {
             CreditCard card = card("100.00");
             TransactionCreatedEvent event = InvoiceTestDataBuilder.transactionCreatedEvent(
                     userId, card.getId(), new BigDecimal("100.00"), 1, LocalDateTime.now());
-            when(creditCardSelector.getCreditCardByIdWithLock(card.getId())).thenReturn(card);
+            when(creditCardSelector.getCreditCardByIdForUpdate(card.getId())).thenReturn(card);
 
             creditCardBalanceKafkaService.processTransactionCreate(event);
 
@@ -252,7 +252,7 @@ public class CreditCardBalanceKafkaServiceTest {
         void shouldRefuseARestoreAboveTheLimit() {
             CreditCard card = card("100.00");
             TransactionDeletedAndRestoreEvent event = deletedOrRestoreEvent(card.getId(), "300.00");
-            when(creditCardSelector.getCreditCardByIdWithLock(card.getId())).thenReturn(card);
+            when(creditCardSelector.getCreditCardByIdForUpdate(card.getId())).thenReturn(card);
 
             assertRefused(() -> creditCardBalanceKafkaService.processTransactionRestore(event));
 

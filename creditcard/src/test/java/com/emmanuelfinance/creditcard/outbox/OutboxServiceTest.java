@@ -76,6 +76,18 @@ class OutboxServiceTest {
     }
 
     @Test
+    void shouldKeepTheSnapshotDeletedWhenADeletedCreditCardChanges() throws Exception {
+        CreditCard deletedCard = newCreditCard();
+        deletedCard.setDeleted(true);
+
+        outboxService.creditCardChanged(deletedCard);
+
+        List<OutboxEvent> saved = registeredRows();
+        assertEquals(1, saved.size());
+        assertTrue(objectMapper.treeToValue(saved.get(0).getPayload(), CreditCardDocument.class).isDeleted());
+    }
+
+    @Test
     void shouldRegisterTheSnapshotMarkedAsDeletedWhenTheCreditCardIsDeleted() throws Exception {
         outboxService.creditCardDeleted(newCreditCard());
 

@@ -83,7 +83,7 @@ public class PaymentUtils {
     public void invoicePayment(UUID creditCardId, UUID invoiceId, UUID accountId, BigDecimal requestedAmount) {
         UUID userId = securityUtils.getCurrentUserId();
 
-        CreditCard creditCard = creditCardSelector.getCreditCardById(creditCardId, userId);
+        CreditCard creditCard = creditCardSelector.getCreditCardByUserIdAndIdForUpdate(creditCardId);
         Invoice invoice = invoiceSelector.getByIdExcludingDeleted(invoiceId);
 
         // valida invoice
