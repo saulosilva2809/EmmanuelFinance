@@ -32,7 +32,7 @@ public class TransactionOutboxEventsService {
                     transaction.getInstallmentsCount(),
                     transaction.getType(),
                     transaction.getStatus(),
-                    transaction.getDate() != null ? transaction.getDate() : LocalDateTime.now(),
+                    transaction.getDate(),
                     UUID.randomUUID()
             ));
         }

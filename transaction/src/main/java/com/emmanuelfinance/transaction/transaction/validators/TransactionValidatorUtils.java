@@ -462,7 +462,7 @@ public class TransactionValidatorUtils {
      * <ul>
      *     <li>Transações agendadas devem possuir uma data de execução.</li>
      *     <li>A data de agendamento não pode estar no passado.</li>
-     *     <li>Transações não agendadas não devem informar uma data de execução.</li>
+     *     <li>Transações não agendadas podem informar uma data passada, nunca futura.</li>
      * </ul>
      *
      * @param scheduled indica se a transação será agendada
@@ -483,8 +483,9 @@ public class TransactionValidatorUtils {
             if (date.isBefore(LocalDateTime.now().minusMinutes(1))) {
                 throw new TransactionDomainException(TransactionErrorCode.TRANSACTION_SCHEDULED_IN_THE_PAST);
             }
-        } else if (hasDate) {
-            throw new TransactionDomainException(TransactionErrorCode.UNSCHEDULED_TRANSACTION_DATE_NOT_ALLOWED);
+        } else if (hasDate && date.isAfter(LocalDateTime.now().plusMinutes(1))) {
+            // sem agendamento o valor vale na hora, então a data só pode ser de agora ou de antes
+            throw new TransactionDomainException(TransactionErrorCode.UNSCHEDULED_TRANSACTION_DATE_IN_THE_FUTURE);
         }
     }
 

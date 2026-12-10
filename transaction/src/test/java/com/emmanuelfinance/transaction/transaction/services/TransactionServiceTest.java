@@ -202,6 +202,43 @@ public class TransactionServiceTest {
         }
 
         @Test
+        @DisplayName("Deve usar a data de agora quando nenhuma for informada, sem colocá-la na chave de bloqueio")
+        void shouldUseNowWithoutPuttingItInTheKey() {
+            CreateTransactionDTO dto = TransactionTestDataBuilder.createDTO(accountId, categoryId);
+            stubHappyPath(dto);
+            LocalDateTime before = LocalDateTime.now();
+
+            transactionService.create(dto);
+
+            ArgumentCaptor<IdempotencyDataDTO> key = ArgumentCaptor.forClass(IdempotencyDataDTO.class);
+            verify(idempotencyService).generateKey(key.capture());
+            assertNull(key.getValue().date());
+            ArgumentCaptor<Transaction> saved = ArgumentCaptor.forClass(Transaction.class);
+            verify(transactionRepository).save(saved.capture());
+            assertFalse(saved.getValue().getDate().isBefore(before));
+        }
+
+        @Test
+        @DisplayName("Deve guardar a data passada informada e usá-la na chave de bloqueio")
+        void shouldKeepAPastDateAndPutItInTheKey() {
+            LocalDateTime past = LocalDateTime.now().minusDays(3);
+            CreateTransactionDTO dto = TransactionTestDataBuilder.createDTO(
+                    accountId, categoryId, null, BigDecimal.TEN, 1, false, past, TypeTransactionEnum.EXPENSE
+            );
+            stubHappyPath(dto);
+
+            transactionService.create(dto);
+
+            ArgumentCaptor<IdempotencyDataDTO> key = ArgumentCaptor.forClass(IdempotencyDataDTO.class);
+            verify(idempotencyService).generateKey(key.capture());
+            assertEquals(past, key.getValue().date());
+            ArgumentCaptor<Transaction> saved = ArgumentCaptor.forClass(Transaction.class);
+            verify(transactionRepository).save(saved.capture());
+            assertEquals(past, saved.getValue().getDate());
+            verifyNoInteractions(transactionSchedulerService);
+        }
+
+        @Test
         @DisplayName("Deve criar transação agendada como PENDING e agendar a execução")
         void shouldCreateScheduledTransaction() {
             LocalDateTime date = LocalDateTime.now().plusDays(2);
