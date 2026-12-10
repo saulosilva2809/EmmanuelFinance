@@ -70,6 +70,10 @@ public class TransactionService {
         transaction.setIdempotencyKey(idempotencyKey);
         setTransactionStatus(transaction);
 
+        if (transaction.getDate() == null) {
+            transaction.setDate(LocalDateTime.now());
+        }
+
         // salva no mongo e postgres
         Transaction savedTransaction = transactionRepository.save(transaction);
         transactionOutbox.transactionChanged(savedTransaction);

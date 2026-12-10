@@ -69,17 +69,16 @@ public class TransactionOutboxEventsServiceTest {
         }
 
         @Test
-        @DisplayName("Deve usar a data atual quando a transação não tiver data")
-        void shouldUseNowWhenDateIsNull() {
-            Transaction transaction = transaction(StatusTransactionEnum.PROCESSING, null);
-            LocalDateTime before = LocalDateTime.now();
+        @DisplayName("Deve levar a data passada da transação, que decide a fatura da compra")
+        void shouldKeepAPastDate() {
+            LocalDateTime past = LocalDateTime.now().minusMonths(2);
+            Transaction transaction = transaction(StatusTransactionEnum.PROCESSING, past);
 
             transactionOutboxEventsService.publishTransactionCreatedEventIfProcessing(transaction);
 
             ArgumentCaptor<TransactionCreatedEvent> captor = ArgumentCaptor.forClass(TransactionCreatedEvent.class);
             verify(transactionOutbox).transactionCreatedEvent(captor.capture());
-            assertNotNull(captor.getValue().date());
-            assertFalse(captor.getValue().date().isBefore(before));
+            assertEquals(past, captor.getValue().date());
         }
 
         @Test

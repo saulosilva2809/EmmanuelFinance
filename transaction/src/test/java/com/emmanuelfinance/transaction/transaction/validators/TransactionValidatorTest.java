@@ -261,14 +261,25 @@ public class TransactionValidatorTest {
         }
 
         @Test
-        @DisplayName("Deve lançar erro quando a transação não agendada tiver data")
-        void shouldThrowWhenUnscheduledHasDate() {
+        @DisplayName("Deve lançar erro quando a transação não agendada tiver data futura")
+        void shouldThrowWhenUnscheduledHasAFutureDate() {
             stubCategory(TypeTransactionEnum.EXPENSE);
             CreateTransactionDTO dto = TransactionTestDataBuilder.createDTO(
                     accountId, categoryId, null, BigDecimal.TEN, 1, false, LocalDateTime.now().plusDays(1), TypeTransactionEnum.EXPENSE
             );
 
-            assertDomainError(TransactionErrorCode.UNSCHEDULED_TRANSACTION_DATE_NOT_ALLOWED, () -> validator.create.validate(dto));
+            assertDomainError(TransactionErrorCode.UNSCHEDULED_TRANSACTION_DATE_IN_THE_FUTURE, () -> validator.create.validate(dto));
+        }
+
+        @Test
+        @DisplayName("Deve aceitar uma data passada em transação não agendada")
+        void shouldAcceptAPastDateWhenUnscheduled() {
+            stubCategory(TypeTransactionEnum.EXPENSE);
+            CreateTransactionDTO dto = TransactionTestDataBuilder.createDTO(
+                    accountId, categoryId, null, BigDecimal.TEN, 1, false, LocalDateTime.now().minusDays(3), TypeTransactionEnum.EXPENSE
+            );
+
+            assertDoesNotThrow(() -> validator.create.validate(dto));
         }
     }
 

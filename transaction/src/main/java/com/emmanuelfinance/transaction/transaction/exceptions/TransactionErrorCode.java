@@ -48,6 +48,10 @@ public enum TransactionErrorCode {
             HttpStatus.BAD_REQUEST,
             "A date is required for scheduled transactions."
     ),
+    UNSCHEDULED_TRANSACTION_DATE_IN_THE_FUTURE(
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            "Only scheduled transactions can have a future date."
+    ),
     UNSCHEDULED_TRANSACTION_DATE_NOT_ALLOWED(
             HttpStatus.UNPROCESSABLE_ENTITY,
             "Date cannot be provided for non-scheduled transactions."
