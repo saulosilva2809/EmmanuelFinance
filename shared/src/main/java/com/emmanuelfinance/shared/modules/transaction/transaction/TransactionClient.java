@@ -13,9 +13,12 @@ import java.util.UUID;
         url = "${application.config.transaction-service-url}",
         configuration = TransactionErrorDecoder.class
 )
-@ConditionalOnProperty(name = "{application.config.transaction-service-url}")
+@ConditionalOnProperty(name = "application.config.transaction-service-url")
 public interface TransactionClient {
 
     @GetMapping("internal/transactions/summary/{id}")
     TransactionSummaryDTO getTransactionSummary(@PathVariable UUID id);
+
+    @GetMapping("internal/transactions/categories/{categoryId}/used")
+    Boolean isCategoryUsed(@PathVariable UUID categoryId);
 }

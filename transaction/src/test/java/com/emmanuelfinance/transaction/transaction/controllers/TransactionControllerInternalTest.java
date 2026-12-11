@@ -80,4 +80,35 @@ public class TransactionControllerInternalTest {
 
         verifyNoInteractions(transactionServiceInternal);
     }
+
+    @Test
+    @DisplayName("Deve retornar 200 OK com true quando a categoria já foi usada")
+    void shouldReturnTrueWhenCategoryIsUsed() throws Exception {
+        UUID categoryId = UUID.randomUUID();
+        when(transactionServiceInternal.isCategoryUsed(categoryId)).thenReturn(true);
+
+        mockMvc.perform(get("/internal/transactions/categories/{categoryId}/used", categoryId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").value(true));
+    }
+
+    @Test
+    @DisplayName("Deve retornar 200 OK com false quando a categoria não foi usada")
+    void shouldReturnFalseWhenCategoryIsNotUsed() throws Exception {
+        UUID categoryId = UUID.randomUUID();
+        when(transactionServiceInternal.isCategoryUsed(categoryId)).thenReturn(false);
+
+        mockMvc.perform(get("/internal/transactions/categories/{categoryId}/used", categoryId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").value(false));
+    }
+
+    @Test
+    @DisplayName("Deve retornar 400 Bad Request quando o id da categoria não for UUID")
+    void shouldReturn400WhenCategoryIdIsInvalid() throws Exception {
+        mockMvc.perform(get("/internal/transactions/categories/{categoryId}/used", "abc"))
+                .andExpect(status().isBadRequest());
+
+        verify(transactionServiceInternal, never()).isCategoryUsed(any());
+    }
 }

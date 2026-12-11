@@ -14,8 +14,20 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface TransactionRepository extends JpaRepository<Transaction, UUID>, JpaSpecificationExecutor<Transaction> {
-    Optional<Transaction> findByIdAndUserIdAndDeletedFalse(UUID id, UUID userId);
     boolean existsByIdempotencyKey(String idempotencyKey);
+    boolean existsByCategoryIdAndUserId(UUID categoryId, UUID userId);
+
+    Optional<Transaction> findByIdAndUserIdAndDeletedFalse(UUID id, UUID userId);
+
+    List<Transaction> findByStatusAndDateAfter(
+            StatusTransactionEnum status,
+            LocalDateTime date
+    );
+
+    List<Transaction> findByStatusAndDateBefore(
+            StatusTransactionEnum status,
+            LocalDateTime date
+    );
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from Transaction t where t.id = :id")
@@ -28,14 +40,4 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from Transaction t where t.id = :id and t.userId = :userId and t.deleted = false")
     Optional<Transaction> findByIdAndUserIdForUpdate(@Param("id") UUID transactionId, @Param("userId") UUID userId);
-
-    List<Transaction> findByStatusAndDateAfter(
-            StatusTransactionEnum status,
-            LocalDateTime date
-    );
-
-    List<Transaction> findByStatusAndDateBefore(
-            StatusTransactionEnum status,
-            LocalDateTime date
-    );
 }

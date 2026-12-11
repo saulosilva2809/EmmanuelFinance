@@ -5,6 +5,7 @@ import com.emmanuelfinance.category.dto.UpdateCategoryDTO;
 import com.emmanuelfinance.category.outbox.OutboxService;
 import com.emmanuelfinance.category.dto.CreateCategoryDTO;
 import com.emmanuelfinance.category.dto.ResponseCategoryDTO;
+import com.emmanuelfinance.category.validators.CategoryValidator;
 import com.emmanuelfinance.shared.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -22,6 +23,7 @@ public class CategoryService {
     private final CategorySelector categorySelector;
     private final CategoryValidatorService categoryValidatorService;
     private final OutboxService outboxService;
+    private final CategoryValidator categoryValidator;
 
     @Transactional
     public ResponseCategoryDTO create(CreateCategoryDTO data) {
@@ -39,6 +41,8 @@ public class CategoryService {
     @Transactional()
     public ResponseCategoryDTO update(UUID id, UpdateCategoryDTO data) {
         Category category = categorySelector.getCategoryById(id);
+
+        categoryValidator.update.validate(category, data);
 
         categoryMapper.updateCategoryFromDTO(data, category);
 
