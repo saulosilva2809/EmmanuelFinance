@@ -3,6 +3,7 @@ package com.emmanuelfinance.auth.user;
 import com.emmanuelfinance.auth.user.dto.CreateUserDTO;
 import com.emmanuelfinance.auth.user.dto.LoginRequestDTO;
 import com.emmanuelfinance.auth.user.dto.ResponseUserDTO;
+import com.emmanuelfinance.auth.user.services.UserService;
 import com.emmanuelfinance.shared.dto.UserSummaryDTO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -70,7 +71,7 @@ public class UserController {
             return ResponseEntity.ok(response.getBody());
         } catch (Exception e) {
             log.warn("Falha ao autenticar usuário no Keycloak: {}", e.getMessage());
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Invalid credentials.");
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Invalid email or password. After several incorrect attempts, access is temporarily blocked.");
         }
     }
 
