@@ -25,4 +25,12 @@ public class TransactionControllerInternal {
         TransactionSummaryDTO response = transactionServiceInternal.getSummaryDTO(id);
         return ResponseEntity.ok().body(response);
     }
+
+    @GetMapping("/categories/{categoryId}/used")
+    public ResponseEntity<Boolean> isCategoryUsed(
+            @PathVariable UUID categoryId
+    ) {
+        boolean used = transactionServiceInternal.isCategoryUsed(categoryId);
+        return ResponseEntity.ok().body(used);
+    }
 }

@@ -12,6 +12,10 @@ public enum CategoryErrorCode {
     RESTORE_CATEGORY_NOT_DELETED(
             HttpStatus.CONFLICT,
             "It's not possible to restore a category that isn't deleted."
+    ),
+    CATEGORY_IN_USE_TYPE_CHANGE(
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            "You can't change the category type because it's in use."
     );
 
     private final HttpStatus status;

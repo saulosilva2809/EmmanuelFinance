@@ -7,6 +7,8 @@ import com.emmanuelfinance.category.dto.UpdateCategoryDTO;
 import com.emmanuelfinance.category.exceptions.CategoryDomainException;
 import com.emmanuelfinance.category.exceptions.CategoryErrorCode;
 import com.emmanuelfinance.category.outbox.OutboxService;
+import com.emmanuelfinance.category.validators.CategoryValidator;
+import com.emmanuelfinance.category.validators.CategoryValidatorUtils;
 import com.emmanuelfinance.shared.enums.TypeTransactionEnum;
 import com.emmanuelfinance.shared.modules.category.exceptions.CategoryNotFound;
 import com.emmanuelfinance.shared.security.SecurityUtils;
@@ -47,6 +49,12 @@ class CategoryServiceTest {
 
     @Mock
     private OutboxService outboxService;
+
+    // o validador é real, com as regras mockadas: o "update" é um campo, e num mock ele ficaria nulo
+    private final CategoryValidatorUtils categoryValidatorUtils = mock(CategoryValidatorUtils.class);
+
+    @Spy
+    private CategoryValidator categoryValidator = new CategoryValidator(categoryValidatorUtils);
 
     @InjectMocks
     private CategoryService categoryService;
@@ -165,8 +173,30 @@ class CategoryServiceTest {
             assertEquals(updateDTO.type(), result.type());
 
             verify(categorySelector, times(1)).getCategoryById(categoryEntity.getId());
+            verify(categoryValidatorUtils, times(1)).checkIfTheCategoryIsBeingUsed(any(Category.class), eq(updateDTO));
             verify(categoryRepository, times(1)).saveAndFlush(any(Category.class));
             verify(outboxService, times(1)).categoryChanged(categoryEntity);
+        }
+
+        @Test
+        @DisplayName("Não deve salvar nem avisar quando a troca de tipo for recusada")
+        void shouldNotSaveWhenTypeChangeIsRefused() {
+            Category categoryEntity = CategoryTestDataBuilder.categoryEntity(
+                    CategoryTestDataBuilder.createCategoryDTO(), userId, false
+            );
+            UpdateCategoryDTO updateDTO = new UpdateCategoryDTO(null, TypeTransactionEnum.EXPENSE);
+
+            when(categorySelector.getCategoryById(categoryEntity.getId())).thenReturn(categoryEntity);
+            doThrow(new CategoryDomainException(CategoryErrorCode.CATEGORY_IN_USE_TYPE_CHANGE))
+                    .when(categoryValidatorUtils).checkIfTheCategoryIsBeingUsed(categoryEntity, updateDTO);
+
+            CategoryDomainException exception = assertThrows(CategoryDomainException.class,
+                    () -> categoryService.update(categoryEntity.getId(), updateDTO));
+
+            assertEquals(CategoryErrorCode.CATEGORY_IN_USE_TYPE_CHANGE, exception.getErrorCode());
+            assertEquals(TypeTransactionEnum.INCOME, categoryEntity.getType());
+            verify(categoryRepository, never()).saveAndFlush(any(Category.class));
+            verifyNoInteractions(outboxService);
         }
     }
 

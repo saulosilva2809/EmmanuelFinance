@@ -31,3 +31,7 @@ spring:
       resourceserver:
         jwt:
           jwk-set-uri: http://localhost:8080/dummy-url
+
+application:
+  config:
+    transaction-service-url: localhost:8006

@@ -18,6 +18,7 @@ import com.emmanuelfinance.transaction.transaction.outbox.TransactionOutbox;
 import com.emmanuelfinance.transaction.transaction.services.IdempotencyService;
 import com.emmanuelfinance.transaction.transaction.services.TransactionOutboxEventsService;
 import com.emmanuelfinance.transaction.transaction.services.TransactionServiceInternal;
+import com.emmanuelfinance.shared.security.SecurityUtils;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -60,6 +61,9 @@ public class TransactionServiceInternalTest {
     @Mock
     private TransactionOutbox transactionOutbox;
 
+    @Mock
+    private SecurityUtils securityUtils;
+
     @InjectMocks
     private TransactionServiceInternal transactionServiceInternal;
 
@@ -72,6 +76,33 @@ public class TransactionServiceInternalTest {
                 .anyMatch(field -> field.getType().getPackageName().endsWith(".query"));
 
         assertFalse(dependsOnReadModel);
+    }
+
+    @Nested
+    @DisplayName("Cenários do isCategoryUsed")
+    class IsCategoryUsedTests {
+
+        @Test
+        @DisplayName("Deve perguntar ao banco pela categoria e pela pessoa logada")
+        void shouldCheckTheCategoryOfTheCurrentUser() {
+            UUID userId = UUID.randomUUID();
+            UUID categoryId = UUID.randomUUID();
+            when(securityUtils.getCurrentUserId()).thenReturn(userId);
+            when(transactionRepository.existsByCategoryIdAndUserId(categoryId, userId)).thenReturn(true);
+
+            assertTrue(transactionServiceInternal.isCategoryUsed(categoryId));
+        }
+
+        @Test
+        @DisplayName("Deve retornar false quando a categoria não tiver uso")
+        void shouldReturnFalseWhenNotUsed() {
+            UUID userId = UUID.randomUUID();
+            UUID categoryId = UUID.randomUUID();
+            when(securityUtils.getCurrentUserId()).thenReturn(userId);
+            when(transactionRepository.existsByCategoryIdAndUserId(categoryId, userId)).thenReturn(false);
+
+            assertFalse(transactionServiceInternal.isCategoryUsed(categoryId));
+        }
     }
 
     @Nested
