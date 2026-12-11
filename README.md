@@ -47,6 +47,7 @@ com JWT), OpenFeign, MapStruct, Lombok, JUnit e Docker Compose.
 - **Confirmação do saldo:** transações e transferências novas ficam como "processando" e só aparecem como pagas depois
   que o dono do saldo ou do limite confirma.
 - **Cache** no Redis para as consultas.
+- **Limite de chamadas** por pessoa (`429` para quem passa do limite) e bloqueio temporário depois de várias senhas erradas.
 - **Segurança:** todo acesso exige um token emitido pelo Keycloak, e cada pessoa só enxerga os próprios dados.
 
 ```

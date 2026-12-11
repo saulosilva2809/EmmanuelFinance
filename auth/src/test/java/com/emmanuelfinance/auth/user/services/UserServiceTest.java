@@ -1,15 +1,15 @@
-package com.emmanuelfinance.auth;
+package com.emmanuelfinance.auth.user.services;
 
 import com.emmanuelfinance.auth.keycloak.exceptions.ErrorCreatingKeycloakUser;
 import com.emmanuelfinance.auth.user.User;
 import com.emmanuelfinance.auth.user.UserRepository;
-import com.emmanuelfinance.auth.user.UserService;
 import com.emmanuelfinance.auth.user.dto.CreateUserDTO;
 import com.emmanuelfinance.auth.user.dto.ResponseUserDTO;
 import com.emmanuelfinance.auth.user.exceptions.AuthDomainException;
 import com.emmanuelfinance.auth.user.exceptions.AuthErrorCode;
 import jakarta.ws.rs.core.Response;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.keycloak.admin.client.Keycloak;
@@ -17,7 +17,6 @@ import org.keycloak.admin.client.resource.RealmResource;
 import org.keycloak.admin.client.resource.UserResource;
 import org.keycloak.admin.client.resource.UsersResource;
 import org.keycloak.representations.idm.UserRepresentation;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -28,9 +27,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
+@DisplayName("Deve cadastrar e buscar usuários")
 class UserServiceTest {
 
-    @InjectMocks
     private UserService userService;
 
     @Mock
@@ -55,12 +54,18 @@ class UserServiceTest {
 
     @BeforeEach
     void setUp() {
+        // as regras do cadastro moram nos utils: eles entram de verdade, com os mesmos mocks do banco e do keycloak,
+        // para o teste continuar cobrindo a senha, o e-mail repetido e a criação no keycloak
+        UserServiceUtils utils = new UserServiceUtils(userRepository, keycloak);
+        userService = new UserService(userRepository, keycloak, utils);
+
         lenient().when(keycloak.realm(any())).thenReturn(realmResource);
         lenient().when(realmResource.users()).thenReturn(usersResource);
         lenient().when(usersResource.get(anyString())).thenReturn(userResource);
     }
 
     @Test
+    @DisplayName("Deve recusar o cadastro quando as senhas não batem")
     void shouldThrowExceptionWhenPasswordsDoNotMatch() {
         CreateUserDTO userDTO = new CreateUserDTO(
                 "Saulo",
@@ -81,6 +86,7 @@ class UserServiceTest {
     }
 
     @Test
+    @DisplayName("Deve recusar o cadastro quando o e-mail já existe")
     void shouldThrowExceptionWhenEmailAlreadyExists() {
         CreateUserDTO userDTO = new CreateUserDTO(
                 "Saulo",
@@ -102,6 +108,7 @@ class UserServiceTest {
     }
 
     @Test
+    @DisplayName("Deve criar o usuário no Keycloak e no banco")
     void shouldCreateUserInKeycloakAndLocalDatabaseSuccessfully() {
         CreateUserDTO userDTO = new CreateUserDTO(
                 "Saulo",
@@ -129,6 +136,7 @@ class UserServiceTest {
     }
 
     @Test
+    @DisplayName("Deve recusar o cadastro quando o Keycloak devolve erro")
     void shouldThrowExceptionWhenKeycloakReturnsErrorStatus() {
         CreateUserDTO userDTO = new CreateUserDTO(
                 "Saulo",
@@ -154,6 +162,7 @@ class UserServiceTest {
     }
 
     @Test
+    @DisplayName("Deve apagar o usuário do Keycloak quando o banco falha")
     void shouldRollbackKeycloakUserWhenDatabaseFails() {
         CreateUserDTO userDTO = new CreateUserDTO(
                 "Saulo",
@@ -184,6 +193,7 @@ class UserServiceTest {
     }
 
     @Test
+    @DisplayName("Não deve deixar um usuário ver os dados de outro")
     void shouldNotLetAUserReadAnotherUser() {
         AuthDomainException exception = assertThrows(AuthDomainException.class,
                 () -> userService.findById(UUID.randomUUID(), UUID.randomUUID()));
@@ -193,6 +203,7 @@ class UserServiceTest {
     }
 
     @Test
+    @DisplayName("Deve devolver os dados do próprio usuário")
     void shouldReturnTheRequesterOwnData() {
         UUID id = UUID.randomUUID();
         User user = new User();
