@@ -57,4 +57,8 @@ public class TransactionSelector {
                 date
         );
     }
+
+    public List<Transaction> getByScheduledTrueAndAccountId(UUID accountId) {
+        return transactionRepository.findPendingScheduledByAccountIdForUpdate(accountId);
+    }
 }

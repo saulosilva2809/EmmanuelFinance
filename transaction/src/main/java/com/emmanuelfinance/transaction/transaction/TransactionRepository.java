@@ -30,6 +30,11 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
     );
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from Transaction t where t.accountId = :accountId and t.scheduled = true " +
+            "and t.status = 'PENDING' and t.deleted = false")
+    List<Transaction> findPendingScheduledByAccountIdForUpdate(@Param("accountId") UUID accountId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from Transaction t where t.id = :id")
     Optional<Transaction> findByIdForUpdate(@Param("id") UUID transactionId);
 
