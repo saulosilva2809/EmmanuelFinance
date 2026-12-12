@@ -97,8 +97,6 @@ class TransactionConfirmationServiceConcurrencyTest {
     @MockBean
     private IdempotencyService idempotencyService;
 
-    @MockBean
-    private TransactionOutboxEventsService transactionOutboxEventsService;
 
     @MockBean
     private TransactionSchedulerService transactionSchedulerService;

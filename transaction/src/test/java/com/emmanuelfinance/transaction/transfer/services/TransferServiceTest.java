@@ -60,8 +60,6 @@ class TransferServiceTest {
     @Mock
     private IdempotencyService idempotencyService;
 
-    @Mock
-    private TransferEventsService transferEventsService;
 
     @Mock
     private TransferSelector transferSelector;
@@ -85,7 +83,7 @@ class TransferServiceTest {
         // as regras são testadas à parte; aqui o validator de verdade só precisa deixar passar ou barrar
         TransferValidatorService validator = new TransferValidatorService(accountOwnershipValidator, accountClient);
         transferService = new TransferService(transferRepository, securityUtils, validator, idempotencyService,
-                transferMapper, transferEventsService, transferSelector, transferOutbox);
+                transferMapper, transferSelector, transferOutbox);
     }
 
     private void stubBalance(UUID accountId, String balance) {
@@ -122,8 +120,7 @@ class TransferServiceTest {
             verify(idempotencyService).validateAndLock(IDEMPOTENCY_KEY);
             verify(transferRepository).save(argThat(transfer -> transfer.getStatus() == StatusTransactionEnum.PROCESSING
                     && userId.equals(transfer.getUserId()) && IDEMPOTENCY_KEY.equals(transfer.getIdempotencyKey())));
-            verify(transferOutbox).transferChanged(any(Transfer.class));
-            verify(transferEventsService).publishCreatedIfProcessing(any(Transfer.class));
+            verify(transferOutbox).transferCreated(any(Transfer.class));
         }
 
         @Test
@@ -135,7 +132,7 @@ class TransferServiceTest {
 
             assertThrows(TransferDomainException.class, () -> transferService.create(data));
 
-            verifyNoInteractions(transferRepository, transferOutbox, transferEventsService);
+            verifyNoInteractions(transferRepository, transferOutbox);
         }
 
         // EF-14: a chave de idempotência só trava por 2 minutos, depois disso o mesmo pedido é uma nova transferência
@@ -157,7 +154,7 @@ class TransferServiceTest {
                         () -> transferService.create(data));
 
                 assertEquals(TransactionErrorCode.TRANSACTION_ALREADY_EXISTS.getMessage(), exception.getMessage());
-                verifyNoInteractions(transferRepository, transferOutbox, transferEventsService);
+                verifyNoInteractions(transferRepository, transferOutbox);
             }
 
             @Test
@@ -177,7 +174,7 @@ class TransferServiceTest {
                 verify(idempotencyService, times(2)).validateAndLock(IDEMPOTENCY_KEY);
                 verify(transferRepository, times(2)).save(argThat(transfer ->
                         IDEMPOTENCY_KEY.equals(transfer.getIdempotencyKey())));
-                verify(transferEventsService, times(2)).publishCreatedIfProcessing(any(Transfer.class));
+                verify(transferOutbox, times(2)).transferCreated(any(Transfer.class));
             }
         }
     }
@@ -261,8 +258,7 @@ class TransferServiceTest {
 
             transferService.update(transfer.getId(), data);
 
-            verify(transferOutbox).transferChanged(transfer);
-            verify(transferEventsService).publishUpdatedIfPaid(transfer, source, destination, new BigDecimal("100.00"));
+            verify(transferOutbox).transferUpdated(transfer, source, destination, new BigDecimal("100.00"));
         }
     }
 
@@ -282,7 +278,6 @@ class TransferServiceTest {
 
             verify(transferRepository).delete(transfer);
             verify(transferOutbox).transferDeleted(transfer);
-            verify(transferEventsService).publishDeletedIfPaid(transfer);
         }
 
         @Test
@@ -298,7 +293,7 @@ class TransferServiceTest {
                     () -> transferService.delete(transfer.getId()));
 
             assertEquals(TransferErrorCode.DELETED_ACCOUNT_TRANSFER.getMessage(), exception.getMessage());
-            verifyNoInteractions(transferRepository, transferOutbox, transferEventsService);
+            verifyNoInteractions(transferRepository, transferOutbox);
         }
     }
 
@@ -318,8 +313,7 @@ class TransferServiceTest {
             transferService.restore(transfer.getId());
 
             assertFalse(transfer.isDeleted());
-            verify(transferOutbox).transferChanged(transfer);
-            verify(transferEventsService).publishRestoredIfPaid(transfer);
+            verify(transferOutbox).transferRestored(transfer);
         }
 
         @Test

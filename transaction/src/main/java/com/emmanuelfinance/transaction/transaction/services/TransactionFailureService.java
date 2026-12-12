@@ -36,11 +36,8 @@ public class TransactionFailureService {
 
         transactionRepository.saveAndFlush(transaction);
 
-        if (transaction.isDeleted()) {
-            transactionOutbox.transactionDeleted(transaction);
-        } else {
-            transactionOutbox.transactionChanged(transaction);
-        }
+        // só a foto: a falha veio da conta ou do cartão, e avisar de volta faria o valor andar de novo
+        transactionOutbox.transactionChanged(transaction);
     }
 
     private void fail(Transaction transaction) {

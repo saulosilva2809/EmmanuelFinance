@@ -19,6 +19,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -87,6 +89,7 @@ class TransferFailureServiceTest {
         compensate(failed(FailedOperationEnum.RESTORE));
 
         assertTrue(transfer.isDeleted());
-        verify(transferOutbox).transferDeleted(transfer);
+        verify(transferOutbox).transferChanged(transfer);
+        verify(transferOutbox, never()).transferDeleted(any());
     }
 }

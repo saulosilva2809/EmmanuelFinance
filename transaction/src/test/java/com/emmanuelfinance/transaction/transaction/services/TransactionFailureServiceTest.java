@@ -89,7 +89,8 @@ class TransactionFailureServiceTest {
         compensate(FailedOperationEnum.RESTORE);
 
         assertTrue(transaction.isDeleted());
-        verify(transactionOutbox).transactionDeleted(transaction);
+        verify(transactionOutbox).transactionChanged(transaction);
+        verify(transactionOutbox, never()).transactionDeleted(any());
     }
 
     @Test

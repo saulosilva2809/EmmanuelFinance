@@ -37,10 +37,7 @@ public class TransferFailureService {
 
         transferRepository.saveAndFlush(transfer);
 
-        if (transfer.isDeleted()) {
-            transferOutbox.transferDeleted(transfer);
-        } else {
-            transferOutbox.transferChanged(transfer);
-        }
+        // só a foto: a falha veio da conta, e avisar de volta faria o dinheiro andar de novo
+        transferOutbox.transferChanged(transfer);
     }
 }

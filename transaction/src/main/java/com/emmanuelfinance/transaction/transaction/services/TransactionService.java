@@ -34,7 +34,6 @@ public class TransactionService {
     private final TransactionSelector transactionSelector;
     private final IdempotencyService idempotencyService;
     private final TransactionValidator transactionValidator;
-    private final TransactionOutboxEventsService transactionOutboxEventsService;
     private final TransactionSchedulerService transactionSchedulerService;
     private final TransactionOutbox transactionOutbox;
 
@@ -76,15 +75,13 @@ public class TransactionService {
 
         // salva no mongo e postgres
         Transaction savedTransaction = transactionRepository.save(transaction);
-        transactionOutbox.transactionChanged(savedTransaction);
+        transactionOutbox.transactionCreated(savedTransaction);
 
         // se está marcada para agendar, chama o schedule para marcar o agendamento
         if (savedTransaction.isScheduled()) {
             transactionSchedulerService.schedule(savedTransaction.getId(), savedTransaction.getDate());
         }
 
-        // só transação paga avisa os outros serviços; a agendada avisa quando for executada
-        transactionOutboxEventsService.publishTransactionCreatedEventIfProcessing(savedTransaction);
         return transactionMapper.toResponseDTO(savedTransaction);
     }
 
@@ -108,8 +105,8 @@ public class TransactionService {
         transactionMapper.updateEntityFromDTO(data, transaction);
         Transaction updatedTransaction = transactionRepository.saveAndFlush(transaction);
 
-        // publica evento de transaction alterada
-        transactionOutbox.transactionChanged(updatedTransaction);
+        // a foto vai sempre; o aviso com o antes e o depois só se a transação já estava paga
+        transactionOutbox.transactionUpdated(updatedTransaction, oldAccountId, oldAmount, oldType, oldStatus);
 
         // valida se está agendado e continua pendente
         if (StatusTransactionEnum.PENDING.equals(transaction.getStatus()) && updatedTransaction.isScheduled()) {
@@ -117,15 +114,6 @@ public class TransactionService {
             // marca um agendamento novo para refletir mudanças nas datas (se houver)
             transactionSchedulerService.schedule(updatedTransaction.getId(), updatedTransaction.getDate());
         }
-
-        // publica um evento outbox informando que a transação foi alterada
-        transactionOutboxEventsService.publishTransactionUpdatedEventIfPaid(
-                updatedTransaction,
-                oldAccountId,
-                oldAmount,
-                oldType,
-                oldStatus
-        );
 
         return transactionMapper.toResponseDTO(updatedTransaction);
     }
@@ -137,9 +125,6 @@ public class TransactionService {
 
         transactionRepository.delete(transaction);
         transactionOutbox.transactionDeleted(transaction);
-
-        // evento de transação deletada
-        transactionOutboxEventsService.publishTransactionDeletedEventIfPaid(transaction);
     }
 
     @Transactional
@@ -149,10 +134,7 @@ public class TransactionService {
 
         transaction.setDeleted(false);
         transactionRepository.saveAndFlush(transaction);
-        transactionOutbox.transactionChanged(transaction);
-
-        // evento de transação restaurada
-        transactionOutboxEventsService.publishTransactionRestoreEventIfPaid(transaction);
+        transactionOutbox.transactionRestored(transaction);
     }
 
     @Transactional
@@ -168,10 +150,7 @@ public class TransactionService {
 
         Transaction updatedTransaction = transactionRepository.saveAndFlush(transaction);
 
-        // salva a transação alterada no mongo
-        transactionOutbox.transactionChanged(updatedTransaction);
-
-        // publica um evento no kafka avisando que uma transação foi paga
-        transactionOutboxEventsService.publishTransactionCreatedEventIfProcessing(updatedTransaction);
+        // pagar agora é como criar: a transação vira processando e a conta ou o cartão precisa aplicar o valor
+        transactionOutbox.transactionCreated(updatedTransaction);
     }
 }

@@ -26,7 +26,8 @@ class TransferOutboxDispatcherTest {
     private final ObjectMapper objectMapper = JsonMapper.builder().findAndAddModules().build();
     private final OutboxService outboxService = mock(OutboxService.class);
     private final TransferOutbox transferOutbox = new TransferOutbox(
-            outboxService, new OutboxEventFactory(objectMapper), Mappers.getMapper(TransferMapper.class));
+            outboxService, new OutboxEventFactory(objectMapper), Mappers.getMapper(TransferMapper.class),
+            new TransferOutboxUtils());
     private final TransferProjector projector = mock(TransferProjector.class);
     private final TransferOutboxDispatcher dispatcher = new TransferOutboxDispatcher(objectMapper, projector);
 
@@ -47,7 +48,8 @@ class TransferOutboxDispatcherTest {
     @DisplayName("Deve entregar a foto da transferência ao Mongo, com a marca de excluída")
     void shouldDeliverTheSnapshotToMongo() throws Exception {
         Transfer transfer = TransferTestDataBuilder.paidTransfer();
-        transferOutbox.transferDeleted(transfer);
+        transfer.setDeleted(true);
+        transferOutbox.transferChanged(transfer);
         OutboxEvent row = registeredRow();
 
         // o tipo volta do banco como texto, e o dispatcher precisa reconhecê-lo assim mesmo

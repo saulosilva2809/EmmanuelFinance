@@ -31,7 +31,6 @@ public class TransactionServiceInternal {
     private final CategoryClientCacheService categoryClientCacheService;
     private final TransactionMapper transactionMapper;
     private final TransactionRepository transactionRepository;
-    private final TransactionOutboxEventsService transactionOutboxEventsService;
     private final IdempotencyService idempotencyService;
     private final TransactionOutbox transactionOutbox;
     private final SecurityUtils securityUtils;
@@ -95,7 +94,6 @@ public class TransactionServiceInternal {
         transaction.setIdempotencyKey(idempotencyKey);
 
         transactionRepository.save(transaction);
-        transactionOutbox.transactionChanged(transaction);
-        transactionOutboxEventsService.publishInvoicePaymentCreatedEventIfProcessing(transaction);
+        transactionOutbox.invoicePaymentCreated(transaction);
     }
 }
