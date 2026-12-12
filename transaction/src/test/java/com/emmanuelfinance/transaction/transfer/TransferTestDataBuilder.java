@@ -21,4 +21,18 @@ public class TransferTestDataBuilder {
         transfer.setCreatedAt(LocalDateTime.of(2026, 10, 5, 10, 0));
         return transfer;
     }
+
+    public static Transfer processingTransfer() {
+        Transfer transfer = new Transfer();
+        transfer.setId(UUID.randomUUID());
+        transfer.setUserId(UUID.randomUUID());
+        transfer.setIdempotencyKey("chave");
+        transfer.setSourceAccountId(UUID.randomUUID());
+        transfer.setDestinationAccountId(UUID.randomUUID());
+        transfer.setAmount(new BigDecimal("100.00"));
+        transfer.setDescription("Reserva");
+        transfer.setStatus(StatusTransactionEnum.PROCESSING);
+        transfer.setCreatedAt(LocalDateTime.of(2026, 10, 5, 10, 0));
+        return transfer;
+    }
 }

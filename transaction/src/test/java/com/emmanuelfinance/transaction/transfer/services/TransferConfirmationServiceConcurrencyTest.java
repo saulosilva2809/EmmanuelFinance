@@ -99,8 +99,6 @@ class TransferConfirmationServiceConcurrencyTest {
     @MockBean
     private TransferMapper transferMapper;
 
-    @MockBean
-    private TransferEventsService transferEventsService;
 
     @MockBean
     private TransferOutbox transferOutbox;
@@ -171,7 +169,7 @@ class TransferConfirmationServiceConcurrencyTest {
         assertWaitsUntilReleased(deletion, release, confirmation);
 
         assertTrue(reload(id).isDeleted());
-        verify(transferEventsService).publishDeletedIfPaid(any());
+        verify(transferOutbox).transferDeleted(any());
     }
 
     @Test

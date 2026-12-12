@@ -5,7 +5,6 @@ import com.emmanuelfinance.transaction.transaction.Transaction;
 import com.emmanuelfinance.transaction.transaction.TransactionRepository;
 import com.emmanuelfinance.transaction.transaction.TransactionSelector;
 import com.emmanuelfinance.transaction.transaction.outbox.TransactionOutbox;
-import com.emmanuelfinance.transaction.transaction.services.TransactionOutboxEventsService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -19,7 +18,6 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class TransactionExecutionService {
 
-    private final TransactionOutboxEventsService transactionOutboxEventsService;
     private final TransactionSelector transactionSelector;
     private final TransactionRepository transactionRepository;
     private final TransactionOutbox transactionOutbox;
@@ -52,10 +50,7 @@ public class TransactionExecutionService {
         // grava na hora para a data de atualização já ir preenchida na foto do outbox
         transactionRepository.saveAndFlush(transaction);
 
-        // publica evento de transação (snapshot)
-        transactionOutbox.transactionChanged(transaction);
-
-        // publica evento no kafka
-        transactionOutboxEventsService.publishTransactionCreatedEventIfProcessing(transaction);
+        // chegou a hora: o aviso de criação faz a conta ou o cartão aplicar o valor
+        transactionOutbox.transactionCreated(transaction);
     }
 }

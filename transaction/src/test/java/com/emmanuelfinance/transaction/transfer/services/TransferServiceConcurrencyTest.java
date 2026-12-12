@@ -88,8 +88,6 @@ class TransferServiceConcurrencyTest {
     @MockBean
     private TransferMapper transferMapper;
 
-    @MockBean
-    private TransferEventsService transferEventsService;
 
     @MockBean
     private TransferOutbox transferOutbox;
@@ -137,7 +135,7 @@ class TransferServiceConcurrencyTest {
                 TransferErrorCode.TRANSFER_NOT_FOUND);
 
         assertTrue(reload(id).isDeleted());
-        verify(transferEventsService, times(1)).publishDeletedIfPaid(any());
+        verify(transferOutbox, times(1)).transferDeleted(any());
     }
 
     @Test
@@ -169,7 +167,7 @@ class TransferServiceConcurrencyTest {
 
         // o aviso da exclusão precisa devolver o valor que está valendo, e não o de antes da alteração
         ArgumentCaptor<Transfer> deleted = ArgumentCaptor.forClass(Transfer.class);
-        verify(transferEventsService).publishDeletedIfPaid(deleted.capture());
+        verify(transferOutbox).transferDeleted(deleted.capture());
         assertEquals(0, newAmount.amount().compareTo(deleted.getValue().getAmount()));
     }
 
@@ -182,7 +180,7 @@ class TransferServiceConcurrencyTest {
         assertSecondWaitsAndIsRefused(() -> transferService.restore(id), () -> transferService.restore(id),
                 TransferErrorCode.RESTORE_TRANSFER_NOT_DELETED);
 
-        verify(transferEventsService, times(1)).publishRestoredIfPaid(any());
+        verify(transferOutbox, times(1)).transferRestored(any());
     }
 
     @Test

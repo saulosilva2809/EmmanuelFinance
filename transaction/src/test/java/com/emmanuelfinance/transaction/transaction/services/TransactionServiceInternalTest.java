@@ -15,9 +15,6 @@ import com.emmanuelfinance.transaction.transaction.TransactionTestDataBuilder;
 import com.emmanuelfinance.transaction.transaction.dtos.CreateTransactionDTO;
 import com.emmanuelfinance.transaction.transaction.dtos.IdempotencyDataDTO;
 import com.emmanuelfinance.transaction.transaction.outbox.TransactionOutbox;
-import com.emmanuelfinance.transaction.transaction.services.IdempotencyService;
-import com.emmanuelfinance.transaction.transaction.services.TransactionOutboxEventsService;
-import com.emmanuelfinance.transaction.transaction.services.TransactionServiceInternal;
 import com.emmanuelfinance.shared.security.SecurityUtils;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -52,8 +49,6 @@ public class TransactionServiceInternalTest {
     @Mock
     private TransactionRepository transactionRepository;
 
-    @Mock
-    private TransactionOutboxEventsService transactionOutboxEventsService;
 
     @Mock
     private IdempotencyService idempotencyService;
@@ -180,10 +175,9 @@ public class TransactionServiceInternalTest {
             transactionServiceInternal.createTransactionRelatedToInvoicePayment(payment);
 
             ArgumentCaptor<Transaction> captor = ArgumentCaptor.forClass(Transaction.class);
-            InOrder inOrder = inOrder(transactionRepository, transactionOutbox, transactionOutboxEventsService);
+            InOrder inOrder = inOrder(transactionRepository, transactionOutbox);
             inOrder.verify(transactionRepository).save(captor.capture());
-            inOrder.verify(transactionOutbox).transactionChanged(captor.getValue());
-            inOrder.verify(transactionOutboxEventsService).publishInvoicePaymentCreatedEventIfProcessing(captor.getValue());
+            inOrder.verify(transactionOutbox).invoicePaymentCreated(captor.getValue());
 
             Transaction saved = captor.getValue();
             assertEquals(userId, saved.getUserId());
@@ -224,7 +218,7 @@ public class TransactionServiceInternalTest {
             transactionServiceInternal.createTransactionRelatedToInvoicePayment(payment());
 
             verify(transactionRepository, never()).save(any(Transaction.class));
-            verifyNoInteractions(transactionOutbox, transactionOutboxEventsService, transactionMapper);
+            verifyNoInteractions(transactionOutbox, transactionMapper);
         }
     }
 

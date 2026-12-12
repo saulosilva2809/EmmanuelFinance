@@ -23,9 +23,6 @@ import com.emmanuelfinance.transaction.transaction.dtos.UpdateTransactionDTO;
 import com.emmanuelfinance.transaction.transaction.exceptions.TransactionDomainException;
 import com.emmanuelfinance.transaction.transaction.exceptions.TransactionErrorCode;
 import com.emmanuelfinance.transaction.transaction.outbox.TransactionOutbox;
-import com.emmanuelfinance.transaction.transaction.services.IdempotencyService;
-import com.emmanuelfinance.transaction.transaction.services.TransactionOutboxEventsService;
-import com.emmanuelfinance.transaction.transaction.services.TransactionService;
 import com.emmanuelfinance.transaction.transaction.validators.TransactionValidator;
 import com.emmanuelfinance.transaction.transaction.services.scheduler.TransactionSchedulerService;
 import com.emmanuelfinance.transaction.transaction.validators.TransactionValidatorUtils;
@@ -70,8 +67,6 @@ public class TransactionServiceTest {
     @Mock
     private IdempotencyService idempotencyService;
 
-    @Mock
-    private TransactionOutboxEventsService transactionOutboxEventsService;
 
     @Mock
     private TransactionSchedulerService transactionSchedulerService;
@@ -112,7 +107,6 @@ public class TransactionServiceTest {
                 transactionSelector,
                 idempotencyService,
                 validator,
-                transactionOutboxEventsService,
                 transactionSchedulerService,
                 transactionOutbox
         );
@@ -196,8 +190,7 @@ public class TransactionServiceTest {
             assertEquals(saved.getId(), response.id());
 
             verify(idempotencyService, times(1)).validateAndLock("chave-123");
-            verify(transactionOutbox, times(1)).transactionChanged(saved);
-            verify(transactionOutboxEventsService, times(1)).publishTransactionCreatedEventIfProcessing(saved);
+            verify(transactionOutbox, times(1)).transactionCreated(saved);
             verifyNoInteractions(transactionSchedulerService);
         }
 
@@ -253,8 +246,7 @@ public class TransactionServiceTest {
 
             assertEquals(StatusTransactionEnum.PENDING, saved.getStatus());
             verify(transactionSchedulerService, times(1)).schedule(saved.getId(), date);
-            verify(transactionOutbox, times(1)).transactionChanged(saved);
-            verify(transactionOutboxEventsService, times(1)).publishTransactionCreatedEventIfProcessing(saved);
+            verify(transactionOutbox, times(1)).transactionCreated(saved);
         }
 
         @Test
@@ -266,7 +258,7 @@ public class TransactionServiceTest {
 
             assertThrows(AccountNotFound.class, () -> transactionService.create(dto));
 
-            verifyNoInteractions(idempotencyService, transactionRepository, transactionOutboxEventsService, transactionSchedulerService);
+            verifyNoInteractions(idempotencyService, transactionRepository, transactionOutbox, transactionSchedulerService);
         }
 
         @Test
@@ -282,7 +274,7 @@ public class TransactionServiceTest {
 
             assertDomainError(TransactionErrorCode.TRANSACTION_ALREADY_EXISTS, () -> transactionService.create(dto));
 
-            verifyNoInteractions(transactionRepository, transactionOutboxEventsService, transactionSchedulerService);
+            verifyNoInteractions(transactionRepository, transactionOutbox, transactionSchedulerService);
         }
     }
 
@@ -302,7 +294,7 @@ public class TransactionServiceTest {
             assertDomainError(TransactionErrorCode.CARD_TRANSACTIONS_CANNOT_BE_CHANGED,
                     () -> transactionService.update(transaction.getId(), TransactionTestDataBuilder.updateDTO()));
 
-            verifyNoInteractions(transactionRepository, transactionOutboxEventsService, transactionSchedulerService);
+            verifyNoInteractions(transactionRepository, transactionOutbox, transactionSchedulerService);
         }
 
         @Test
@@ -333,7 +325,7 @@ public class TransactionServiceTest {
             transactionService.update(transaction.getId(), dto);
 
             verify(accountOwnershipValidator, times(1)).validate(newAccountId);
-            verify(transactionOutboxEventsService, times(1)).publishTransactionUpdatedEventIfPaid(
+            verify(transactionOutbox, times(1)).transactionUpdated(
                     transaction, oldAccountId, oldAmount, TypeTransactionEnum.EXPENSE, StatusTransactionEnum.PAID
             );
         }
@@ -378,7 +370,7 @@ public class TransactionServiceTest {
             assertDomainError(TransactionErrorCode.UNSCHEDULED_TRANSACTION_DATE_NOT_ALLOWED,
                     () -> transactionService.update(transaction.getId(), dto));
 
-            verifyNoInteractions(transactionMapper, transactionRepository, transactionOutboxEventsService, transactionOutbox);
+            verifyNoInteractions(transactionMapper, transactionRepository, transactionOutbox);
         }
 
         @Test
@@ -396,7 +388,7 @@ public class TransactionServiceTest {
             assertDomainError(TransactionErrorCode.FAILED_TRANSACTION_CANNOT_BE_CHANGED,
                     () -> transactionService.update(transaction.getId(), dto));
 
-            verifyNoInteractions(transactionMapper, transactionRepository, transactionOutboxEventsService, transactionOutbox);
+            verifyNoInteractions(transactionMapper, transactionRepository, transactionOutbox);
         }
     }
 
@@ -426,8 +418,7 @@ public class TransactionServiceTest {
             assertFalse(transaction.getDate().isBefore(before));
             assertFalse(transaction.getDate().isAfter(LocalDateTime.now()));
             verify(transactionSchedulerService).cancelAfterCommit(transaction.getId());
-            verify(transactionOutbox).transactionChanged(transaction);
-            verify(transactionOutboxEventsService).publishTransactionCreatedEventIfProcessing(transaction);
+            verify(transactionOutbox).transactionCreated(transaction);
         }
 
         @Test
@@ -445,7 +436,7 @@ public class TransactionServiceTest {
             assertTrue(transaction.isScheduled());
             assertEquals(scheduledDate, transaction.getDate());
             verifyNoInteractions(transactionRepository, transactionSchedulerService,
-                    transactionOutbox, transactionOutboxEventsService);
+                    transactionOutbox);
         }
 
         @Test
@@ -458,7 +449,7 @@ public class TransactionServiceTest {
                     () -> transactionService.pay(transaction.getId()));
 
             verifyNoInteractions(transactionRepository, transactionSchedulerService,
-                    transactionOutbox, transactionOutboxEventsService);
+                    transactionOutbox);
         }
 
         @Test
@@ -470,7 +461,7 @@ public class TransactionServiceTest {
             assertThrows(TransactionNotFound.class, () -> transactionService.pay(id));
 
             verifyNoInteractions(transactionRepository, transactionSchedulerService,
-                    transactionOutbox, transactionOutboxEventsService);
+                    transactionOutbox);
         }
     }
 
@@ -489,7 +480,6 @@ public class TransactionServiceTest {
 
             verify(transactionRepository, times(1)).delete(transaction);
             verify(transactionOutbox, times(1)).transactionDeleted(transaction);
-            verify(transactionOutboxEventsService, times(1)).publishTransactionDeletedEventIfPaid(transaction);
         }
 
         @Test
@@ -505,7 +495,7 @@ public class TransactionServiceTest {
             assertDomainError(TransactionErrorCode.CARD_PURCHASE_ALREADY_PAID,
                     () -> transactionService.delete(transaction.getId()));
 
-            verifyNoInteractions(transactionRepository, transactionOutboxEventsService, transactionOutbox);
+            verifyNoInteractions(transactionRepository, transactionOutbox);
         }
 
         @Test
@@ -516,7 +506,7 @@ public class TransactionServiceTest {
 
             assertThrows(TransactionNotFound.class, () -> transactionService.delete(id));
 
-            verifyNoInteractions(transactionRepository, transactionOutboxEventsService, transactionOutbox);
+            verifyNoInteractions(transactionRepository, transactionOutbox);
         }
     }
 
@@ -536,8 +526,7 @@ public class TransactionServiceTest {
 
             assertFalse(transaction.isDeleted());
             verify(transactionRepository, times(1)).saveAndFlush(transaction);
-            verify(transactionOutbox, times(1)).transactionChanged(transaction);
-            verify(transactionOutboxEventsService, times(1)).publishTransactionRestoreEventIfPaid(transaction);
+            verify(transactionOutbox, times(1)).transactionRestored(transaction);
         }
 
         @Test
@@ -549,7 +538,7 @@ public class TransactionServiceTest {
             assertDomainError(TransactionErrorCode.RESTORE_TRANSACTION_NOT_DELETED,
                     () -> transactionService.restore(transaction.getId()));
 
-            verifyNoInteractions(transactionRepository, transactionOutboxEventsService, transactionOutbox);
+            verifyNoInteractions(transactionRepository, transactionOutbox);
         }
 
         @Test
@@ -571,7 +560,7 @@ public class TransactionServiceTest {
                     () -> transactionService.restore(transaction.getId()));
 
             assertTrue(transaction.isDeleted());
-            verifyNoInteractions(transactionRepository, transactionOutboxEventsService, transactionOutbox);
+            verifyNoInteractions(transactionRepository, transactionOutbox);
         }
     }
 
@@ -587,7 +576,7 @@ public class TransactionServiceTest {
         private void assertRefusedWithoutWriting(org.junit.jupiter.api.function.Executable operation) {
             assertDomainError(TransactionErrorCode.DELETED_ACCOUNT_TRANSACTION, operation);
             verifyNoInteractions(transactionMapper, transactionRepository, transactionSchedulerService,
-                    transactionOutbox, transactionOutboxEventsService);
+                    transactionOutbox);
         }
 
         @Test

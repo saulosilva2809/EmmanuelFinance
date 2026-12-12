@@ -28,7 +28,6 @@ public class TransferService {
     private final TransferValidatorService transferValidatorService;
     private final IdempotencyService idempotencyService;
     private final TransferMapper transferMapper;
-    private final TransferEventsService transferEventsService;
     private final TransferSelector transferSelector;
     private final TransferOutbox transferOutbox;
 
@@ -56,8 +55,7 @@ public class TransferService {
 
         // o postgres grava agora; o mongo e o account são avisados pelo outbox depois do commit
         Transfer savedTransfer = transferRepository.save(transfer);
-        transferOutbox.transferChanged(savedTransfer);
-        transferEventsService.publishCreatedIfProcessing(savedTransfer);
+        transferOutbox.transferCreated(savedTransfer);
 
         return transferMapper.toResponseDTO(savedTransfer);
     }
@@ -76,8 +74,8 @@ public class TransferService {
         transferMapper.updateEntityFromDTO(data, transfer);
         Transfer updatedTransfer = transferRepository.saveAndFlush(transfer);
 
-        transferOutbox.transferChanged(updatedTransfer);
-        transferEventsService.publishUpdatedIfPaid(updatedTransfer, oldSourceId, oldDestinationId, oldAmount);
+        // a foto vai sempre; o aviso só se a transferência já estava paga e mudou algo do saldo
+        transferOutbox.transferUpdated(updatedTransfer, oldSourceId, oldDestinationId, oldAmount);
 
         return transferMapper.toResponseDTO(updatedTransfer);
     }
@@ -90,7 +88,6 @@ public class TransferService {
 
         transferRepository.delete(transfer);
         transferOutbox.transferDeleted(transfer);
-        transferEventsService.publishDeletedIfPaid(transfer);
     }
 
     @Transactional
@@ -101,7 +98,6 @@ public class TransferService {
 
         transfer.setDeleted(false);
         transferRepository.saveAndFlush(transfer);
-        transferOutbox.transferChanged(transfer);
-        transferEventsService.publishRestoredIfPaid(transfer);
+        transferOutbox.transferRestored(transfer);
     }
 }
