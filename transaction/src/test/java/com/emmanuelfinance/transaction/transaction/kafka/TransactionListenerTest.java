@@ -1,17 +1,20 @@
 package com.emmanuelfinance.transaction.transaction.kafka;
 
 import com.emmanuelfinance.shared.enums.FailedOperationEnum;
+import com.emmanuelfinance.shared.modules.account.dto.AccountEventDTO;
+import com.emmanuelfinance.shared.modules.account.enums.StatusEventEnum;
 import com.emmanuelfinance.shared.modules.payment.InvoicePaymentDTO;
 import com.emmanuelfinance.shared.modules.transaction.transaction.kafka.dto.TransactionConfirmedEvent;
 import com.emmanuelfinance.shared.modules.transaction.transaction.kafka.dto.TransactionFailedEvent;
 import com.emmanuelfinance.transaction.transaction.kafka.TransactionListener;
-import com.emmanuelfinance.transaction.transaction.services.TransactionConfirmationService;
 import com.emmanuelfinance.transaction.transaction.services.TransactionFailureService;
 import com.emmanuelfinance.transaction.transaction.services.TransactionServiceInternal;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -31,9 +34,6 @@ public class TransactionListenerTest {
     @Mock
     private TransactionServiceInternal transactionServiceInternal;
 
-    @Mock
-    private TransactionConfirmationService transactionConfirmationService;
-
     @InjectMocks
     private TransactionListener transactionListener;
 
@@ -48,13 +48,13 @@ public class TransactionListenerTest {
         void shouldDelegateToTheService() {
             transactionListener.handleTransactionConfirmed(event);
 
-            verify(transactionConfirmationService).confirm(event);
+            verify(transactionServiceInternal).confirmTransaction(event);
         }
 
         @Test
         @DisplayName("Deve deixar o erro subir, para o Kafka tratar a mensagem")
         void shouldPropagateTheError() {
-            doThrow(new IllegalStateException("falhou")).when(transactionConfirmationService).confirm(event);
+            doThrow(new IllegalStateException("falhou")).when(transactionServiceInternal).confirmTransaction(event);
 
             assertThrows(IllegalStateException.class, () -> transactionListener.handleTransactionConfirmed(event));
         }
@@ -108,6 +108,39 @@ public class TransactionListenerTest {
                     .createTransactionRelatedToInvoicePayment(payment);
 
             assertThrows(IllegalStateException.class, () -> transactionListener.handleCreditCardInvoicePayment(payment));
+        }
+    }
+
+    @Nested
+    @DisplayName("Cenários do handleAccountDeleted")
+    class AccountEventTests {
+
+        private final UUID accountId = UUID.randomUUID();
+
+        @Test
+        @DisplayName("Deve cancelar os agendamentos quando a conta for excluída")
+        void shouldCancelTheScheduledTransactionsWhenTheAccountIsDeleted() {
+            transactionListener.handleAccountDeleted(new AccountEventDTO(accountId, UUID.randomUUID(), StatusEventEnum.DELETED));
+
+            verify(transactionServiceInternal).cancelScheduledTransactions(accountId);
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = StatusEventEnum.class, names = {"CREATED", "RESTORE"})
+        @DisplayName("Deve ignorar os outros avisos de conta")
+        void shouldIgnoreTheOtherAccountEvents(StatusEventEnum status) {
+            transactionListener.handleAccountDeleted(new AccountEventDTO(accountId, UUID.randomUUID(), status));
+
+            verifyNoInteractions(transactionServiceInternal);
+        }
+
+        @Test
+        @DisplayName("Deve deixar o erro subir, para o Kafka tratar a mensagem")
+        void shouldPropagateTheError() {
+            doThrow(new IllegalStateException("falhou")).when(transactionServiceInternal).cancelScheduledTransactions(accountId);
+
+            AccountEventDTO event = new AccountEventDTO(accountId, UUID.randomUUID(), StatusEventEnum.DELETED);
+            assertThrows(IllegalStateException.class, () -> transactionListener.handleAccountDeleted(event));
         }
     }
 }

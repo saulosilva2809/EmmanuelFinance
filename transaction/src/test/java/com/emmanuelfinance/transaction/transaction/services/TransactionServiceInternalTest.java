@@ -1,6 +1,7 @@
 package com.emmanuelfinance.transaction.transaction.services;
 
 import com.emmanuelfinance.shared.enums.TypeTransactionEnum;
+import com.emmanuelfinance.shared.kafka.ProcessedEventService;
 import com.emmanuelfinance.shared.modules.category.CategoryClientCacheService;
 import com.emmanuelfinance.shared.modules.category.dtos.CategorySummaryDTO;
 import com.emmanuelfinance.shared.modules.payment.InvoicePaymentDTO;
@@ -15,6 +16,7 @@ import com.emmanuelfinance.transaction.transaction.TransactionTestDataBuilder;
 import com.emmanuelfinance.transaction.transaction.dtos.CreateTransactionDTO;
 import com.emmanuelfinance.transaction.transaction.dtos.IdempotencyDataDTO;
 import com.emmanuelfinance.transaction.transaction.outbox.TransactionOutbox;
+import com.emmanuelfinance.transaction.transaction.services.scheduler.TransactionSchedulerService;
 import com.emmanuelfinance.shared.security.SecurityUtils;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -27,7 +29,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -58,6 +62,12 @@ public class TransactionServiceInternalTest {
 
     @Mock
     private SecurityUtils securityUtils;
+
+    @Mock
+    private ProcessedEventService processedEventService;
+
+    @Mock
+    private TransactionSchedulerService transactionSchedulerService;
 
     @InjectMocks
     private TransactionServiceInternal transactionServiceInternal;
@@ -234,5 +244,64 @@ public class TransactionServiceInternalTest {
 
         org.mockito.Mockito.verify(transactionRepository).save(org.mockito.ArgumentMatchers.argThat(
                 transaction -> payment.invoiceId().equals(transaction.getInvoiceId())));
+    }
+
+    @Nested
+    @DisplayName("Cenários do cancelScheduledTransactions")
+    class CancelScheduledTransactionsTests {
+
+        private final UUID accountId = UUID.randomUUID();
+
+        private Transaction scheduled(StatusTransactionEnum status) {
+            Transaction transaction = TransactionTestDataBuilder.pendingTransactionEntity(UUID.randomUUID(), LocalDateTime.now().plusDays(5));
+            transaction.setAccountId(accountId);
+            transaction.setStatus(status);
+            return transaction;
+        }
+
+        @Test
+        @DisplayName("Deve cancelar o agendamento, excluir e registrar a exclusão no Outbox de cada transação pendente da conta")
+        void shouldCancelDeleteAndRegisterEachPendingTransaction() {
+            Transaction rent = scheduled(StatusTransactionEnum.PENDING);
+            Transaction internet = scheduled(StatusTransactionEnum.PENDING);
+            when(transactionSelector.getByScheduledTrueAndAccountId(accountId)).thenReturn(List.of(rent, internet));
+
+            transactionServiceInternal.cancelScheduledTransactions(accountId);
+
+            for (Transaction transaction : List.of(rent, internet)) {
+                InOrder inOrder = inOrder(transactionSchedulerService, transactionRepository, transactionOutbox);
+                inOrder.verify(transactionSchedulerService).cancelAfterCommit(transaction.getId());
+                inOrder.verify(transactionRepository).delete(transaction);
+                inOrder.verify(transactionOutbox).transactionDeleted(transaction);
+            }
+        }
+
+        @Test
+        @DisplayName("Não deve mexer na agendada que já saiu de pendente")
+        void shouldKeepScheduledTransactionsThatAreNoLongerPending() {
+            Transaction processing = scheduled(StatusTransactionEnum.PROCESSING);
+            Transaction paid = scheduled(StatusTransactionEnum.PAID);
+            Transaction pending = scheduled(StatusTransactionEnum.PENDING);
+            when(transactionSelector.getByScheduledTrueAndAccountId(accountId)).thenReturn(List.of(processing, paid, pending));
+
+            transactionServiceInternal.cancelScheduledTransactions(accountId);
+
+            verify(transactionRepository).delete(pending);
+            verify(transactionRepository, never()).delete(processing);
+            verify(transactionRepository, never()).delete(paid);
+            verify(transactionSchedulerService, never()).cancelAfterCommit(processing.getId());
+            verify(transactionOutbox, never()).transactionDeleted(paid);
+        }
+
+        @Test
+        @DisplayName("Não deve fazer nada quando a conta não tiver agendamentos")
+        void shouldDoNothingWhenThereAreNoScheduledTransactions() {
+            when(transactionSelector.getByScheduledTrueAndAccountId(accountId)).thenReturn(List.of());
+
+            transactionServiceInternal.cancelScheduledTransactions(accountId);
+
+            verifyNoInteractions(transactionSchedulerService, transactionOutbox);
+            verify(transactionRepository, never()).delete(any(Transaction.class));
+        }
     }
 }

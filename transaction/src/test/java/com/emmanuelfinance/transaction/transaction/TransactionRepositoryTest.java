@@ -1,5 +1,7 @@
 package com.emmanuelfinance.transaction.transaction;
 
+import com.emmanuelfinance.shared.enums.TypeTransactionEnum;
+import com.emmanuelfinance.shared.modules.transaction.transaction.enums.StatusTransactionEnum;
 import com.emmanuelfinance.transaction.transaction.Transaction;
 import com.emmanuelfinance.transaction.transaction.TransactionRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -9,6 +11,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.test.context.ActiveProfiles;
 
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -92,6 +96,34 @@ public class TransactionRepositoryTest {
             saveWithCategory(UUID.randomUUID(), categoryId, false);
 
             assertFalse(transactionRepository.existsByCategoryIdAndUserId(categoryId, userId));
+        }
+    }
+
+    @Nested
+    @DisplayName("Cenários do findPendingScheduledByAccountIdForUpdate")
+    class ScheduledByAccountTests {
+
+        private final UUID accountId = UUID.randomUUID();
+
+        private Transaction save(UUID account, StatusTransactionEnum status, boolean scheduled, boolean deleted) {
+            return transactionRepository.saveAndFlush(TransactionTestDataBuilder.transactionEntity(
+                    UUID.randomUUID(), account, UUID.randomUUID(), null, TransactionTestDataBuilder.DEFAULT_AMOUNT,
+                    status, scheduled, LocalDateTime.now().plusDays(3), TypeTransactionEnum.EXPENSE, deleted
+            ));
+        }
+
+        @Test
+        @DisplayName("Deve trazer só as agendadas pendentes e não excluídas da conta")
+        void shouldReturnOnlyThePendingScheduledTransactionsOfTheAccount() {
+            Transaction scheduled = save(accountId, StatusTransactionEnum.PENDING, true, false);
+            save(accountId, StatusTransactionEnum.PENDING, false, false);
+            save(accountId, StatusTransactionEnum.PROCESSING, true, false);
+            save(accountId, StatusTransactionEnum.PENDING, true, true);
+            save(UUID.randomUUID(), StatusTransactionEnum.PENDING, true, false);
+
+            List<Transaction> result = transactionRepository.findPendingScheduledByAccountIdForUpdate(accountId);
+
+            assertEquals(List.of(scheduled.getId()), result.stream().map(Transaction::getId).toList());
         }
     }
 }
