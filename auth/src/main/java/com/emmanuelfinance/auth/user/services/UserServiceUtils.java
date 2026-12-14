@@ -25,7 +25,6 @@ import java.util.Collections;
 @RequiredArgsConstructor
 public class UserServiceUtils {
 
-    private final UserRepository userRepository;
     private final Keycloak keycloak;
 
     @Value("${keycloak.realm}")
@@ -40,18 +39,6 @@ public class UserServiceUtils {
                 user.getCreatedAt(),
                 user.getUpdatedAt()
         );
-    }
-
-    public void verifyPassword(String password, String confirmPassword) {
-        if (!password.equals(confirmPassword)) {
-            throw new AuthDomainException(AuthErrorCode.PASSWORDS_DO_NOT_MATCH);
-        }
-    }
-
-    public void verifyUserByEmail(String email) {
-        if (userRepository.existsByEmail(email)) {
-            throw new AuthDomainException(AuthErrorCode.USER_ALREADY_EXISTS);
-        }
     }
 
     public String createUserInKeycloak(CreateUserDTO data) {

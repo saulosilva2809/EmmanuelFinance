@@ -50,7 +50,7 @@ public class UserController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<String> login(@RequestBody LoginRequestDTO data) {
+    public ResponseEntity<String> login(@Valid @RequestBody LoginRequestDTO data) {
         String url = authServerUrl + "/realms/" + realm + "/protocol/openid-connect/token";
 
         // montando o x-www-form-urlencoded
