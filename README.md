@@ -67,16 +67,23 @@ com JWT), OpenFeign, MapStruct, Lombok, JUnit e Docker Compose.
 
 ### Configuração
 
-Crie um arquivo `.env` na raiz com as variáveis usadas no [docker-compose.yml](docker-compose.yml). Os serviços
-`creditcard` e `transaction` rodam fora do Compose e recebem as variáveis indicadas no `application.yaml` de cada um.
-Nunca versione o `.env`.
+Crie um arquivo `.env` na raiz com as variáveis usadas no [docker-compose.yml](docker-compose.yml). Nunca versione o
+`.env`. Ele se divide em:
+
+| Grupo | Variáveis |
+|-------|-----------|
+| Keycloak | `KC_BOOTSTRAP_ADMIN_USERNAME`, `KC_BOOTSTRAP_ADMIN_PASSWORD`, `KC_REALM`, `KC_CLIENT_ID`, `KC_CLIENT_SECRET`, `KC_AUTH_SERVER_URL` (dentro do Docker: `http://keycloak-server:8080`), `KC_EXTERNAL_AUTH_SERVER_URL` (de fora: `http://localhost:8001`) |
+| Redis | `REDIS_HOST` (`redis`), `REDIS_PORT` |
+| MongoDB | `MONGODB_URI` (um cluster para todos) |
+| Endereços dos serviços | `USER_SERVICE_URL`, `ACCOUNT_SERVICE_URL`, `CATEGORY_SERVICE_URL`, `CREDIT_CARD_SERVICE_URL`, `TRANSACTION_SERVICE_URL`, sempre com o nome no Compose (`http://account-server:8080`) |
+| Um grupo por serviço | `auth`: `DB_AUTH_NAME`, `DB_AUTH_USERNAME`, `DB_AUTH_PASSWORD`, `DB_AUTH_PORT`. Os outros: `DB_<SERVIÇO>_URL`, `DB_<SERVIÇO>_USERNAME`, `DB_<SERVIÇO>_PASSWORD` e `MONGODB_<SERVIÇO>_DATABASE`, com `<SERVIÇO>` igual a `ACCOUNT`, `CATEGORY`, `CREDITCARD` ou `TRANSACTION` |
 
 No Keycloak, crie o realm e o client usados nas variáveis `KC_REALM`, `KC_CLIENT_ID` e `KC_CLIENT_SECRET`.
 
-### Subir a infraestrutura e os serviços do Compose
+### Subir o sistema
 
 ```bash
-docker compose up -d redis keycloak kafka db-auth auth-server account-server category-server
+docker compose up -d
 ```
 
 O código é compilado dentro do Docker e as imagens são reconstruídas a cada subida, então não é preciso gerar os
@@ -87,7 +94,9 @@ Dentro do Compose os serviços usam o Kafka em `kafka:29092`; quem roda fora del
 
 ### Rodar um serviço fora do Compose
 
-Com as variáveis de ambiente definidas na IDE ou no terminal:
+Para depurar um serviço na IDE, pare o contêiner dele (`docker compose stop transaction-server`, por exemplo) e rode-o
+com as variáveis de ambiente apontando para `localhost` (Kafka em `localhost:9092`, Keycloak em
+`http://localhost:8001` e os outros serviços pelas portas da tabela):
 
 ```bash
 ./mvnw install -DskipTests
