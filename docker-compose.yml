@@ -140,7 +140,7 @@ services:
       # dentro da rede do docker o kafka atende em kafka:29092 (localhost:9092 é só para fora dele)
       KAFKA_BOOTSTRAP_SERVER: kafka:29092
       MONGODB_URI: ${MONGODB_URI}
-      MONGODB_DATABASE: ${MONGODB_DATABASE}
+      MONGODB_DATABASE: ${MONGODB_ACCOUNT_DATABASE}
     ports:
       - "8002:8080"
     depends_on:
@@ -203,9 +203,84 @@ services:
       # dentro da rede do docker o kafka atende em kafka:29092 (localhost:9092 é só para fora dele)
       KAFKA_BOOTSTRAP_SERVER: kafka:29092
       MONGODB_URI: ${MONGODB_URI}
-      MONGODB_DATABASE: ${MONGODB_DATABASE}
+      MONGODB_DATABASE: ${MONGODB_CATEGORY_DATABASE}
+      TRANSACTION_SERVICE_URL: ${TRANSACTION_SERVICE_URL}
     ports:
       - "8004:8080"
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - app-network
+
+  ### CREDITCARD SERVER ###
+  creditcard-server:
+    build:
+      context: .
+      dockerfile: ./creditcard/Dockerfile
+    # reconstrói a cada subida, senão o compose reaproveita a imagem com o código antigo
+    pull_policy: build
+    container_name: creditcard-server
+    environment:
+      SERVER_PORT: 8080
+      DB_URL: ${DB_CREDITCARD_URL}
+      DB_USERNAME: ${DB_CREDITCARD_USERNAME}
+      DB_PASSWORD: ${DB_CREDITCARD_PASSWORD}
+      KC_AUTH_SERVER_URL: ${KC_AUTH_SERVER_URL}
+      KC_EXTERNAL_AUTH_SERVER_URL: ${KC_EXTERNAL_AUTH_SERVER_URL}
+      KC_REALM: ${KC_REALM}
+      REDIS_HOST: ${REDIS_HOST}
+      REDIS_PORT: ${REDIS_PORT}
+      # dentro da rede do docker o kafka atende em kafka:29092 (localhost:9092 é só para fora dele)
+      KAFKA_BOOTSTRAP_SERVER: kafka:29092
+      MONGODB_URI: ${MONGODB_URI}
+      MONGODB_DATABASE: ${MONGODB_CREDITCARD_DATABASE}
+      ACCOUNT_SERVICE_URL: ${ACCOUNT_SERVICE_URL}
+      CREDIT_CARD_SERVICE_URL: ${CREDIT_CARD_SERVICE_URL}
+      TRANSACTION_SERVICE_URL: ${TRANSACTION_SERVICE_URL}
+    ports:
+      - "8005:8080"
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - app-network
+
+  ### TRANSACTION SERVER ###
+  transaction-server:
+    build:
+      context: .
+      dockerfile: ./transaction/Dockerfile
+    # reconstrói a cada subida, senão o compose reaproveita a imagem com o código antigo
+    pull_policy: build
+    container_name: transaction-server
+    environment:
+      SERVER_PORT: 8080
+      DB_URL: ${DB_TRANSACTION_URL}
+      DB_USERNAME: ${DB_TRANSACTION_USERNAME}
+      DB_PASSWORD: ${DB_TRANSACTION_PASSWORD}
+      KC_AUTH_SERVER_URL: ${KC_AUTH_SERVER_URL}
+      KC_EXTERNAL_AUTH_SERVER_URL: ${KC_EXTERNAL_AUTH_SERVER_URL}
+      KC_REALM: ${KC_REALM}
+      REDIS_HOST: ${REDIS_HOST}
+      REDIS_PORT: ${REDIS_PORT}
+      # dentro da rede do docker o kafka atende em kafka:29092 (localhost:9092 é só para fora dele)
+      KAFKA_BOOTSTRAP_SERVER: kafka:29092
+      MONGODB_URI: ${MONGODB_URI}
+      MONGODB_DATABASE: ${MONGODB_TRANSACTION_DATABASE}
+      ACCOUNT_SERVICE_URL: ${ACCOUNT_SERVICE_URL}
+      CATEGORY_SERVICE_URL: ${CATEGORY_SERVICE_URL}
+      CREDIT_CARD_SERVICE_URL: ${CREDIT_CARD_SERVICE_URL}
+    ports:
+      - "8006:8080"
     depends_on:
       keycloak:
         condition: service_healthy
