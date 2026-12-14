@@ -16,6 +16,10 @@ public enum AuthErrorCode {
     USER_NOT_FOUND(
             HttpStatus.NOT_FOUND,
             "User not found."
+    ),
+    INVALID_EMAIL(
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            "The email provided is invalid."
     );
 
     private final HttpStatus status;

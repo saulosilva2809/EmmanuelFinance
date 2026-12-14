@@ -5,6 +5,7 @@ import com.emmanuelfinance.auth.user.UserRepository;
 import com.emmanuelfinance.auth.user.dto.CreateUserDTO;
 import com.emmanuelfinance.auth.user.dto.ResponseUserDTO;
 import com.emmanuelfinance.auth.user.exceptions.*;
+import com.emmanuelfinance.auth.user.validators.UserValidator;
 import com.emmanuelfinance.shared.dto.UserSummaryDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,14 +25,14 @@ public class UserService {
     private final UserRepository userRepository;
     private final Keycloak keycloak;
     private final UserServiceUtils utils;
+    private final UserValidator userValidator;
 
     @Value("${keycloak.realm}")
     private String realm;
 
     @Transactional
     public ResponseUserDTO create(CreateUserDTO data) {
-        utils.verifyPassword(data.password(), data.confirmPassword());
-        utils.verifyUserByEmail(data.email());
+        userValidator.create.validate(data);
 
         String keycloakUserId = utils.createUserInKeycloak(data);
 
