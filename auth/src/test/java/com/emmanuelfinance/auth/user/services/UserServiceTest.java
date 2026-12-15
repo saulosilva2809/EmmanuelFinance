@@ -61,7 +61,7 @@ class UserServiceTest {
     void setUp() {
         // as regras do cadastro moram nos utils e no validador: eles entram de verdade, com os mesmos mocks do banco e do keycloak,
         // para o teste continuar cobrindo a senha, o e-mail repetido e a criação no keycloak
-        UserServiceUtils utils = new UserServiceUtils(userRepository, keycloak);
+        UserServiceUtils utils = new UserServiceUtils(keycloak);
         UserValidator userValidator = new UserValidator(new UserValidatorUtils(userRepository));
         userService = new UserService(userRepository, keycloak, utils, userValidator);
 

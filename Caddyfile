@@ -1,0 +1,11 @@
+api.emmanuelfinance.localhost {
+    respond /internal/* 404
+
+    reverse_proxy /auth/* auth-server:8080
+    reverse_proxy /accounts* account-server:8080
+    reverse_proxy /categories* category-server:8080
+    reverse_proxy /credit-card* creditcard-server:8080
+    reverse_proxy /transactions* transaction-server:8080
+    reverse_proxy /transfers* transaction-server:8080
+    reverse_proxy /dashboard* dashboard-server:8080
+}

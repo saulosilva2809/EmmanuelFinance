@@ -291,10 +291,31 @@ services:
     networks:
       - app-network
 
+  ### PROXY (HTTPS) ###
+  caddy:
+    image: caddy:2-alpine
+    container_name: caddy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      - auth-server
+      - account-server
+      - category-server
+      - creditcard-server
+      - transaction-server
+      - dashboard-server
+    networks:
+      - app-network
+
 volumes:
   auth_db_data:
   keycloak_data:
   redis_data:
+  caddy_data:
 
 networks:
   app-network:
