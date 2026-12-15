@@ -30,10 +30,13 @@ despesas e transferências.
 
 Os módulos `shared` e `config` reúnem o código comum. O Keycloak atende na porta 8001.
 
+Todos os serviços também atendem por HTTPS em um só endereço, `https://api.emmanuelfinance.localhost`, pelo proxy
+[Caddy](Caddyfile). As portas da tabela continuam abertas, em HTTP, para desenvolvimento.
+
 ## Tecnologias
 
 Java 21, Spring Boot 3.3, Maven multi-módulo, PostgreSQL com Flyway, MongoDB, Apache Kafka, Redis, Keycloak (OAuth2
-com JWT), OpenFeign, MapStruct, Lombok, JUnit e Docker Compose.
+com JWT), OpenFeign, MapStruct, Lombok, JUnit, Docker Compose e Caddy.
 
 ## Arquitetura
 
@@ -51,10 +54,10 @@ com JWT), OpenFeign, MapStruct, Lombok, JUnit e Docker Compose.
 - **Segurança:** todo acesso exige um token emitido pelo Keycloak, e cada pessoa só enxerga os próprios dados.
 
 ```
- cliente ──HTTP + token──▶ serviço ──▶ PostgreSQL (dado + outbox)
-                                              │
-                                              ├──▶ MongoDB (leitura)
-                                              └──▶ Kafka ──▶ outros serviços
+ cliente ──HTTPS + token──▶ Caddy ──▶ serviço ──▶ PostgreSQL (dado + outbox)
+                                                         │
+                                                         ├──▶ MongoDB (leitura)
+                                                         └──▶ Kafka ──▶ outros serviços
 ```
 
 ## Como rodar
@@ -91,6 +94,25 @@ pacotes antes. A primeira vez demora alguns minutos, enquanto as dependências s
 aplica as suas migrations no banco configurado.
 
 Dentro do Compose os serviços usam o Kafka em `kafka:29092`; quem roda fora dele usa `localhost:9092`.
+
+### Acessar por HTTPS
+
+O Caddy cria o próprio certificado e redireciona `http://` para `https://`. As rotas `/internal/**`, usadas só entre os
+serviços, respondem `404` por esse endereço.
+
+1. O Windows não resolve nomes `.localhost` para todos os programas. Adicione ao arquivo `hosts`:
+
+   ```
+   127.0.0.1 api.emmanuelfinance.localhost
+   ```
+
+2. Copie o certificado raiz do Caddy para fora do projeto e marque-o como confiável no sistema ou no cliente de API:
+
+   ```bash
+   docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt <pasta>/caddy-root.crt
+   ```
+
+Depois de alterar o `Caddyfile`, rode `docker compose restart caddy`.
 
 ### Rodar um serviço fora do Compose
 
