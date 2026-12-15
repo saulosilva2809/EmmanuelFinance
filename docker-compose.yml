@@ -5,7 +5,7 @@ services:
     image: redis:7-alpine
     container_name: emmanuel-redis
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -17,26 +17,52 @@ services:
       - app-network
 
   ### KEYCLOAK ###
+  db-keycloak:
+    image: postgres:17
+    container_name: db-keycloak
+    environment:
+      POSTGRES_DB: ${DB_KEYCLOAK_NAME}
+      POSTGRES_USER: ${DB_KEYCLOAK_USERNAME}
+      POSTGRES_PASSWORD: ${DB_KEYCLOAK_PASSWORD}
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${DB_KEYCLOAK_USERNAME} -d ${DB_KEYCLOAK_NAME}" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - keycloak_db_data:/var/lib/postgresql/data
+    networks:
+      - app-network
+
   keycloak:
     image: quay.io/keycloak/keycloak:26.0
     container_name: keycloak-server
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD}
-      KC_HOSTNAME: http://localhost:8001
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://db-keycloak:5432/${DB_KEYCLOAK_NAME}
+      KC_DB_USERNAME: ${DB_KEYCLOAK_USERNAME}
+      KC_DB_PASSWORD: ${DB_KEYCLOAK_PASSWORD}
+      KC_HOSTNAME: ${KC_EXTERNAL_AUTH_SERVER_URL}
+      # o caddy fala http com o keycloak e avisa nos cabeçalhos que a chamada original era https
+      KC_HTTP_ENABLED: true
+      KC_PROXY_HEADERS: xforwarded
       # só avisos e erros, mais as linhas de quando o keycloak sobe
       KC_LOG_LEVEL: "WARN,io.quarkus:INFO"
-    command: start-dev --db=dev-file
+    command: start
     ports:
-      - "8001:8080"
-    volumes:
-      - keycloak_data:/opt/keycloak/data
+      - "127.0.0.1:8001:8080"
+    depends_on:
+      db-keycloak:
+        condition: service_healthy
     healthcheck:
       test: [ "CMD-SHELL", "timeout 1 bash -c '</dev/tcp/127.0.0.1/8080' || exit 1" ]
       interval: 5s
       timeout: 3s
       retries: 10
-      start_period: 10s
+      # o keycloak se prepara toda vez que o contêiner é recriado, e isso pode passar de um minuto
+      start_period: 120s
     networks:
       - app-network
 
@@ -45,7 +71,7 @@ services:
     image: apache/kafka:latest
     container_name: kafka
     ports:
-      - "9092:9092"
+      - "127.0.0.1:9092:9092"
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
@@ -83,7 +109,7 @@ services:
       timeout: 5s
       retries: 5
     ports:
-      - "${DB_AUTH_PORT:-5432}:5432"
+      - "127.0.0.1:${DB_AUTH_PORT:-5432}:5432"
     volumes:
       - auth_db_data:/var/lib/postgresql/data
     networks:
@@ -108,7 +134,7 @@ services:
       REDIS_HOST: ${REDIS_HOST}
       REDIS_PORT: ${REDIS_PORT}
     ports:
-      - "8000:8080"
+      - "127.0.0.1:8000:8080"
     depends_on:
       db-auth:
         condition: service_healthy
@@ -142,7 +168,7 @@ services:
       MONGODB_URI: ${MONGODB_URI}
       MONGODB_DATABASE: ${MONGODB_ACCOUNT_DATABASE}
     ports:
-      - "8002:8080"
+      - "127.0.0.1:8002:8080"
     depends_on:
       keycloak:
         condition: service_healthy
@@ -171,7 +197,7 @@ services:
       # dentro da rede do docker o kafka atende em kafka:29092 (localhost:9092 é só para fora dele)
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
     ports:
-      - "8003:8080"
+      - "127.0.0.1:8003:8080"
     depends_on:
       keycloak:
         condition: service_healthy
@@ -206,7 +232,7 @@ services:
       MONGODB_DATABASE: ${MONGODB_CATEGORY_DATABASE}
       TRANSACTION_SERVICE_URL: ${TRANSACTION_SERVICE_URL}
     ports:
-      - "8004:8080"
+      - "127.0.0.1:8004:8080"
     depends_on:
       keycloak:
         condition: service_healthy
@@ -243,7 +269,7 @@ services:
       CREDIT_CARD_SERVICE_URL: ${CREDIT_CARD_SERVICE_URL}
       TRANSACTION_SERVICE_URL: ${TRANSACTION_SERVICE_URL}
     ports:
-      - "8005:8080"
+      - "127.0.0.1:8005:8080"
     depends_on:
       keycloak:
         condition: service_healthy
@@ -280,7 +306,7 @@ services:
       CATEGORY_SERVICE_URL: ${CATEGORY_SERVICE_URL}
       CREDIT_CARD_SERVICE_URL: ${CREDIT_CARD_SERVICE_URL}
     ports:
-      - "8006:8080"
+      - "127.0.0.1:8006:8080"
     depends_on:
       keycloak:
         condition: service_healthy
@@ -313,7 +339,7 @@ services:
 
 volumes:
   auth_db_data:
-  keycloak_data:
+  keycloak_db_data:
   redis_data:
   caddy_data:
 
