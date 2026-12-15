@@ -28,10 +28,11 @@ despesas e transferências.
 | `transaction` | transações e transferências | 8006 |
 | `dashboard` | painel (ainda sem funcionalidades) | 8003 |
 
-Os módulos `shared` e `config` reúnem o código comum. O Keycloak atende na porta 8001.
+Os módulos `shared` e `config` reúnem o código comum. O Keycloak atende na porta 8001 e, por HTTPS, em
+`https://sso.emmanuelfinance.localhost`.
 
 Todos os serviços também atendem por HTTPS em um só endereço, `https://api.emmanuelfinance.localhost`, pelo proxy
-[Caddy](Caddyfile). As portas da tabela continuam abertas, em HTTP, para desenvolvimento.
+[Caddy](Caddyfile). As portas da tabela só aceitam chamadas do próprio computador, em HTTP, para desenvolvimento.
 
 ## Tecnologias
 
@@ -75,7 +76,7 @@ Crie um arquivo `.env` na raiz com as variáveis usadas no [docker-compose.yml](
 
 | Grupo | Variáveis |
 |-------|-----------|
-| Keycloak | `KC_BOOTSTRAP_ADMIN_USERNAME`, `KC_BOOTSTRAP_ADMIN_PASSWORD`, `KC_REALM`, `KC_CLIENT_ID`, `KC_CLIENT_SECRET`, `KC_AUTH_SERVER_URL` (dentro do Docker: `http://keycloak-server:8080`), `KC_EXTERNAL_AUTH_SERVER_URL` (de fora: `http://localhost:8001`) |
+| Keycloak | `KC_BOOTSTRAP_ADMIN_USERNAME`, `KC_BOOTSTRAP_ADMIN_PASSWORD`, `KC_REALM`, `KC_CLIENT_ID`, `KC_CLIENT_SECRET`, `KC_AUTH_SERVER_URL` (dentro do Docker: `http://keycloak-server:8080`), `KC_EXTERNAL_AUTH_SERVER_URL` (de fora: `https://sso.emmanuelfinance.localhost`; é o emissor do token), `DB_KEYCLOAK_NAME`, `DB_KEYCLOAK_USERNAME`, `DB_KEYCLOAK_PASSWORD` (Postgres próprio, no contêiner `db-keycloak`) |
 | Redis | `REDIS_HOST` (`redis`), `REDIS_PORT` |
 | MongoDB | `MONGODB_URI` (um cluster para todos) |
 | Endereços dos serviços | `USER_SERVICE_URL`, `ACCOUNT_SERVICE_URL`, `CATEGORY_SERVICE_URL`, `CREDIT_CARD_SERVICE_URL`, `TRANSACTION_SERVICE_URL`, sempre com o nome no Compose (`http://account-server:8080`) |
@@ -104,6 +105,7 @@ serviços, respondem `404` por esse endereço.
 
    ```
    127.0.0.1 api.emmanuelfinance.localhost
+   127.0.0.1 sso.emmanuelfinance.localhost
    ```
 
 2. Copie o certificado raiz do Caddy para fora do projeto e marque-o como confiável no sistema ou no cliente de API:
@@ -117,8 +119,9 @@ Depois de alterar o `Caddyfile`, rode `docker compose restart caddy`.
 ### Rodar um serviço fora do Compose
 
 Para depurar um serviço na IDE, pare o contêiner dele (`docker compose stop transaction-server`, por exemplo) e rode-o
-com as variáveis de ambiente apontando para `localhost` (Kafka em `localhost:9092`, Keycloak em
-`http://localhost:8001` e os outros serviços pelas portas da tabela):
+com as variáveis de ambiente apontando para `localhost` (Kafka em `localhost:9092`, `KC_AUTH_SERVER_URL` em
+`http://localhost:8001` e os outros serviços pelas portas da tabela). O `KC_EXTERNAL_AUTH_SERVER_URL` não muda, porque é o
+endereço que vem escrito no token:
 
 ```bash
 ./mvnw install -DskipTests

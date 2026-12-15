@@ -1,3 +1,7 @@
+server:
+  # o caddy informa o ip de quem chamou, e o limite de chamadas conta por esse ip
+  forward-headers-strategy: native
+
 spring:
   application:
     name: auth

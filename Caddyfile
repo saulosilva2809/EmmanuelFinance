@@ -9,3 +9,7 @@ api.emmanuelfinance.localhost {
     reverse_proxy /transfers* transaction-server:8080
     reverse_proxy /dashboard* dashboard-server:8080
 }
+
+sso.emmanuelfinance.localhost {
+    reverse_proxy keycloak-server:8080
+}
