@@ -8,7 +8,8 @@ import org.springframework.web.client.RestTemplate;
 
 @SpringBootApplication(scanBasePackages = {
 		"com.emmanuelfinance.auth",
-		"com.emmanuelfinance.config.exceptions"
+		"com.emmanuelfinance.config.exceptions",
+		"com.emmanuelfinance.shared.security.ratelimit"
 })
 @EnableJpaAuditing
 public class AuthApplication {
